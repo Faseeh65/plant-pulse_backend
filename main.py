@@ -147,6 +147,15 @@ except Exception as e:
 
 # --- 4. ENDPOINTS ---
 
+@app.get("/")
+async def root():
+    return {
+        "status": "online",
+        "message": "Plantpulse Backend is running",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
 @app.get("/health")
 async def health():
     return {

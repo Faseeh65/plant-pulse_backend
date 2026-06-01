@@ -31,6 +31,6 @@ USER user
 # Expose port 7860 (Hugging Face default)
 EXPOSE 7860
 
-# Start FastAPI server via the entry point script
-CMD ["python", "main.py"]
+# Start FastAPI server on Hugging Face's required port
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
 
