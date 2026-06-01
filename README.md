@@ -1,4 +1,4 @@
-﻿---
+---
 title: Plantpulse Backend
 emoji: 🌱
 colorFrom: green
