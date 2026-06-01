@@ -62,7 +62,9 @@ class _StatsScreenState extends State<StatsScreen> {
         leading: IconButton(
           icon: Icon(
             Icons.arrow_back_ios_new,
-            color: Theme.of(context).textTheme.bodyLarge?.color?.withValues(alpha: 0.7),
+            color: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.color?.withValues(alpha: 0.7),
             size: 20,
           ),
           onPressed: () => Navigator.pop(context),
@@ -154,10 +156,13 @@ class _StatsScreenState extends State<StatsScreen> {
                         pieTouchData: PieTouchData(
                           touchCallback: (event, response) {
                             setState(() {
-                              if (response == null || response.touchedSection == null) {
+                              if (response == null ||
+                                  response.touchedSection == null) {
                                 _touchedPieIndex = -1;
                               } else {
-                                _touchedPieIndex = response.touchedSection!.touchedSectionIndex;
+                                _touchedPieIndex = response
+                                    .touchedSection!
+                                    .touchedSectionIndex;
                               }
                             });
                           },
@@ -175,9 +180,17 @@ class _StatsScreenState extends State<StatsScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _pieLegend(_green, 'Healthy', '${data.healthyPct.toStringAsFixed(0)}%'),
+                        _pieLegend(
+                          _green,
+                          'Healthy',
+                          '${data.healthyPct.toStringAsFixed(0)}%',
+                        ),
                         const SizedBox(height: 16),
-                        _pieLegend(_red, 'Diseased', '${data.diseasedPct.toStringAsFixed(0)}%'),
+                        _pieLegend(
+                          _red,
+                          'Diseased',
+                          '${data.diseasedPct.toStringAsFixed(0)}%',
+                        ),
                       ],
                     ),
                   ),
@@ -211,15 +224,27 @@ class _StatsScreenState extends State<StatsScreen> {
         value: data.healthyPct,
         color: _green,
         radius: _touchedPieIndex == 0 ? 32 : 28,
-        title: _touchedPieIndex == 0 ? '${data.healthyPct.toStringAsFixed(0)}%' : '',
-        titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10),
+        title: _touchedPieIndex == 0
+            ? '${data.healthyPct.toStringAsFixed(0)}%'
+            : '',
+        titleStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w900,
+          fontSize: 10,
+        ),
       ),
       PieChartSectionData(
         value: data.diseasedPct,
         color: _red,
         radius: _touchedPieIndex == 1 ? 32 : 28,
-        title: _touchedPieIndex == 1 ? '${data.diseasedPct.toStringAsFixed(0)}%' : '',
-        titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10),
+        title: _touchedPieIndex == 1
+            ? '${data.diseasedPct.toStringAsFixed(0)}%'
+            : '',
+        titleStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w900,
+          fontSize: 10,
+        ),
       ),
     ];
   }
@@ -240,15 +265,27 @@ class _StatsScreenState extends State<StatsScreen> {
                 getTooltipColor: (_) => const Color(0xFF1A2E18),
                 getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
                   '${rod.toY.toInt()} scans',
-                  const TextStyle(color: _green, fontWeight: FontWeight.w900, fontSize: 12),
+                  const TextStyle(
+                    color: _green,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),
             titlesData: FlTitlesData(
-              leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 28)),
-              bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(showTitles: true, reservedSize: 28),
+              ),
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              rightTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              topTitles: const AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
             ),
             gridData: FlGridData(show: false),
             borderData: FlBorderData(show: false),
@@ -279,21 +316,44 @@ class _StatsScreenState extends State<StatsScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.05)),
+        border: Border.all(
+          color: Theme.of(context).dividerColor.withValues(alpha: 0.05),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: Text(d.disease.toDisplayDisease(), style: const TextStyle(fontWeight: FontWeight.w900))),
-              Text('${d.count} scans', style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: 0.5))),
+              Expanded(
+                child: Text(
+                  d.disease.toDisplayDisease(),
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                '${d.count} scans',
+                style: TextStyle(
+                  color: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.color?.withValues(alpha: 0.5),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
-          LinearProgressIndicator(value: d.count / total, valueColor: AlwaysStoppedAnimation<Color>(color), minHeight: 6, backgroundColor: Colors.grey.withValues(alpha: 0.1)),
+          LinearProgressIndicator(
+            value: d.count / total,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+            minHeight: 6,
+            backgroundColor: Colors.grey.withValues(alpha: 0.1),
+          ),
         ],
       ),
     );
@@ -311,7 +371,7 @@ class _StatsScreenState extends State<StatsScreen> {
             color: color.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 4),
-          )
+          ),
         ],
       ),
       child: Column(
@@ -321,7 +381,9 @@ class _StatsScreenState extends State<StatsScreen> {
           Text(
             value,
             style: GoogleFonts.poppins(
-              color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ??
+                  Colors.black),
               fontWeight: FontWeight.w900,
               fontSize: 20,
             ),
@@ -330,7 +392,9 @@ class _StatsScreenState extends State<StatsScreen> {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.4),
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+                      .withValues(alpha: 0.4),
               fontSize: 10,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.5,
@@ -340,6 +404,7 @@ class _StatsScreenState extends State<StatsScreen> {
       ),
     );
   }
+
   Widget _cardWrap({required Widget child, String? title, IconData? icon}) {
     return Container(
       width: double.infinity,
@@ -347,7 +412,9 @@ class _StatsScreenState extends State<StatsScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: 0.05)),
+        border: Border.all(
+          color: Theme.of(context).dividerColor.withValues(alpha: 0.05),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,7 +429,9 @@ class _StatsScreenState extends State<StatsScreen> {
                 Text(
                   title,
                   style: GoogleFonts.poppins(
-                    color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
+                    color:
+                        (Theme.of(context).textTheme.bodyLarge?.color ??
+                        Colors.black),
                     fontWeight: FontWeight.w900,
                     fontSize: 16,
                   ),
@@ -378,48 +447,52 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _sectionLabel(String en) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
-        child: Text(
-          en.toUpperCase(),
-          style: GoogleFonts.poppins(
-            color: _primary.withValues(alpha: 0.8),
-            fontWeight: FontWeight.w900,
-            fontSize: 12,
-            letterSpacing: 1.5,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
+    child: Text(
+      en.toUpperCase(),
+      style: GoogleFonts.poppins(
+        color: _primary.withValues(alpha: 0.8),
+        fontWeight: FontWeight.w900,
+        fontSize: 12,
+        letterSpacing: 1.5,
+      ),
+    ),
+  );
 
   Widget _pieLegend(Color color, String label, String value) => Row(
+    children: [
+      Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 12),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          Text(
+            label,
+            style: TextStyle(
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+                      .withValues(alpha: 0.4),
+              fontSize: 12,
+            ),
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.4),
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                value,
-                style: TextStyle(
-                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18,
-                ),
-              ),
-            ],
+          Text(
+            value,
+            style: TextStyle(
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ??
+                  Colors.black),
+              fontWeight: FontWeight.w900,
+              fontSize: 18,
+            ),
           ),
         ],
-      );
+      ),
+    ],
+  );
 
   Widget _errorState(String error) => Center(
     child: Padding(
@@ -447,7 +520,7 @@ class _StatsScreenState extends State<StatsScreen> {
           Text(
             error.contains('STATS_ERROR_503') ||
                     error.contains('REMINDERS_ERROR_503')
-                ? 'Database Sync offline. Please verify your connection or Railway config.'
+                ? 'Database sync offline. Please verify your backend secrets and connection.'
                 : 'Please verify your network status to sync crop data.',
             textAlign: TextAlign.center,
             style: TextStyle(

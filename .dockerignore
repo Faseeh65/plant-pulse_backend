@@ -1,7 +1,10 @@
 .git
+.env
 .venv
 __pycache__
 .idea
 .vscode
 build/
 node_modules/
+backend/.env
+backend/.venv

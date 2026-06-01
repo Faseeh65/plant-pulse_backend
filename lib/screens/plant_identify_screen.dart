@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../services/api_service.dart';
+import '../config/api_config.dart';
 import '../providers/theme_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -72,7 +72,7 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
   }
 
   Future<Map<String, dynamic>> _identifyViaApi(File imageFile) async {
-    final uri = Uri.parse('${ApiService.baseUrl}/identify');
+    final uri = ApiConfig.identifyUri();
     final request = http.MultipartRequest('POST', uri);
     request.files.add(
       await http.MultipartFile.fromPath(
@@ -83,8 +83,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
     );
     request.headers['Accept'] = 'application/json';
 
-    final streamedResponse =
-        await request.send().timeout(const Duration(seconds: 30));
+    final streamedResponse = await request.send().timeout(
+      const Duration(seconds: 30),
+    );
     final responseBody = await streamedResponse.stream.bytesToString();
 
     debugPrint('--- IDENTIFY API DIAGNOSTICS ---');
@@ -97,7 +98,8 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
       return jsonDecode(responseBody) as Map<String, dynamic>;
     } else {
       throw Exception(
-          'IDENTIFY_API_ERROR_${streamedResponse.statusCode}: $responseBody');
+        'IDENTIFY_API_ERROR_${streamedResponse.statusCode}: $responseBody',
+      );
     }
   }
 
@@ -132,7 +134,8 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
       if (mounted) {
         setState(() {
           _isProcessing = false;
-          _errorMessage = e.toString().contains('CONNECT') ||
+          _errorMessage =
+              e.toString().contains('CONNECT') ||
                   e.toString().contains('SocketException') ||
                   e.toString().contains('TimeoutException')
               ? 'Unable to reach server. Please check your connection.'
@@ -190,8 +193,7 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        context.watch<ThemeProvider>().isDarkMode;
+    final isDark = context.watch<ThemeProvider>().isDarkMode;
 
     // Show result screen if we have results
     if (_result != null && _capturedImagePath != null) {
@@ -283,18 +285,21 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                                       height: 8,
                                       decoration: BoxDecoration(
                                         color: const Color(0xFF81C784)
-                                            .withOpacity(0.4 +
-                                                (0.6 *
-                                                    _pulseController.value)),
+                                            .withOpacity(
+                                              0.4 +
+                                                  (0.6 *
+                                                      _pulseController.value),
+                                            ),
                                         shape: BoxShape.circle,
                                         boxShadow: [
                                           BoxShadow(
                                             color: const Color(0xFF81C784)
-                                                .withOpacity(0.5 *
-                                                    _pulseController.value),
+                                                .withOpacity(
+                                                  0.5 * _pulseController.value,
+                                                ),
                                             blurRadius: 8,
                                             spreadRadius: 2,
-                                          )
+                                          ),
                                         ],
                                       ),
                                     );
@@ -329,7 +334,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                    color: const Color(0xFF81C784).withValues(alpha: 0.5), width: 2),
+                  color: const Color(0xFF81C784).withValues(alpha: 0.5),
+                  width: 2,
+                ),
               ),
               child: Stack(
                 children: [
@@ -347,11 +354,12 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                             color: const Color(0xFF81C784),
                             boxShadow: [
                               BoxShadow(
-                                color:
-                                    const Color(0xFF81C784).withValues(alpha: 0.8),
+                                color: const Color(
+                                  0xFF81C784,
+                                ).withValues(alpha: 0.8),
                                 blurRadius: 10,
                                 spreadRadius: 2,
-                              )
+                              ),
                             ],
                           ),
                         ),
@@ -374,8 +382,10 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                     const SizedBox(
                       width: 60,
                       height: 60,
-                      child:
-                          CircularProgressIndicator(color: Color(0xFF81C784), strokeWidth: 3),
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF81C784),
+                        strokeWidth: 3,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Text(
@@ -415,7 +425,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(45),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.2),
@@ -437,8 +449,11 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                                 color: Colors.white.withValues(alpha: 0.1),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.collections_rounded,
-                                  color: Colors.white, size: 24),
+                              child: const Icon(
+                                Icons.collections_rounded,
+                                color: Colors.white,
+                                size: 24,
+                              ),
                             ),
                           ),
 
@@ -454,8 +469,10 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: const Color(0xFF81C784).withOpacity(
-                                          0.3 * (1 - _pulseController.value)),
+                                      color: const Color(0xFF81C784)
+                                          .withOpacity(
+                                            0.3 * (1 - _pulseController.value),
+                                          ),
                                       width: 3 * _pulseController.value,
                                     ),
                                   ),
@@ -467,7 +484,7 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                                       gradient: const LinearGradient(
                                         colors: [
                                           Color(0xFF2E7D32),
-                                          Color(0xFF81C784)
+                                          Color(0xFF81C784),
                                         ],
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
@@ -475,15 +492,19 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                                       shape: BoxShape.circle,
                                       boxShadow: [
                                         BoxShadow(
-                                          color: const Color(0xFF81C784)
-                                              .withValues(alpha: 0.3),
+                                          color: const Color(
+                                            0xFF81C784,
+                                          ).withValues(alpha: 0.3),
                                           blurRadius: 15,
                                           spreadRadius: 2,
                                         ),
                                       ],
                                     ),
-                                    child: const Icon(Icons.local_florist,
-                                        color: Colors.white, size: 28),
+                                    child: const Icon(
+                                      Icons.local_florist,
+                                      color: Colors.white,
+                                      size: 28,
+                                    ),
                                   ),
                                 );
                               },
@@ -516,7 +537,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
     final confidence = (result['confidence'] as num?)?.toDouble() ?? 0.0;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0A0E0A) : const Color(0xFFF5F5F5),
+      backgroundColor: isDark
+          ? const Color(0xFF0A0E0A)
+          : const Color(0xFFF5F5F5),
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
@@ -525,16 +548,14 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
             expandedHeight: 300,
             pinned: true,
             leading: _buildBackButtonResult(isDark),
-            backgroundColor:
-                isDark ? const Color(0xFF0A0E0A) : const Color(0xFFF5F5F5),
+            backgroundColor: isDark
+                ? const Color(0xFF0A0E0A)
+                : const Color(0xFFF5F5F5),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.file(
-                    File(_capturedImagePath!),
-                    fit: BoxFit.cover,
-                  ),
+                  Image.file(File(_capturedImagePath!), fit: BoxFit.cover),
                   // Gradient overlay
                   Container(
                     decoration: BoxDecoration(
@@ -564,13 +585,16 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                 children: [
                   // Confidence badge
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF81C784).withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                          color: const Color(0xFF81C784).withValues(alpha: 0.4)),
+                        color: const Color(0xFF81C784).withValues(alpha: 0.4),
+                      ),
                     ),
                     child: Text(
                       '${(confidence * 100).toStringAsFixed(1)}% Confidence',
@@ -609,7 +633,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                   // Category chip
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 5),
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.08)
@@ -661,7 +687,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                           borderRadius: BorderRadius.circular(18),
                         ),
                         elevation: 4,
-                        shadowColor: const Color(0xFF81C784).withValues(alpha: 0.4),
+                        shadowColor: const Color(
+                          0xFF81C784,
+                        ).withValues(alpha: 0.4),
                       ),
                       icon: const Icon(Icons.camera_alt_rounded, size: 22),
                       label: Text(
@@ -693,9 +721,7 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.white,
+        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06),
@@ -707,7 +733,7 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                   color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 15,
                   offset: const Offset(0, 5),
-                )
+                ),
               ],
       ),
       child: Column(
@@ -751,8 +777,9 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
   // ── ERROR VIEW ──────────────────────────────────────────────────────────────
   Widget _buildErrorView(bool isDark) {
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF0A0E0A) : const Color(0xFFF5F5F5),
+      backgroundColor: isDark
+          ? const Color(0xFF0A0E0A)
+          : const Color(0xFFF5F5F5),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -781,8 +808,11 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                   color: Colors.redAccent.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.search_off_rounded,
-                    color: Colors.redAccent, size: 56),
+                child: const Icon(
+                  Icons.search_off_rounded,
+                  color: Colors.redAccent,
+                  size: 56,
+                ),
               ),
               const SizedBox(height: 24),
               Text(
@@ -816,14 +846,20 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _tipRow(Icons.wb_sunny_outlined,
-                        'Ensure good natural lighting.'),
+                    _tipRow(
+                      Icons.wb_sunny_outlined,
+                      'Ensure good natural lighting.',
+                    ),
                     const SizedBox(height: 10),
-                    _tipRow(Icons.center_focus_strong_outlined,
-                        'Point camera at a single leaf.'),
+                    _tipRow(
+                      Icons.center_focus_strong_outlined,
+                      'Point camera at a single leaf.',
+                    ),
                     const SizedBox(height: 10),
-                    _tipRow(Icons.do_not_disturb_alt_outlined,
-                        'Avoid backgrounds & mixed objects.'),
+                    _tipRow(
+                      Icons.do_not_disturb_alt_outlined,
+                      'Avoid backgrounds & mixed objects.',
+                    ),
                   ],
                 ),
               ),
@@ -859,26 +895,24 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
   }
 
   Widget _tipRow(IconData icon, String text) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: const Color(0xFF81C784), size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.color
-                    ?.withValues(alpha: 0.8),
-                fontSize: 13,
-                height: 1.4,
-              ),
-            ),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, color: const Color(0xFF81C784), size: 18),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.color?.withValues(alpha: 0.8),
+            fontSize: 13,
+            height: 1.4,
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 
   Widget _buildBackButton() {
     return GestureDetector(
@@ -891,8 +925,11 @@ class _PlantIdentifyScreenState extends State<PlantIdentifyScreen>
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
         ),
-        child: const Icon(Icons.arrow_back_rounded,
-            color: Colors.white, size: 22),
+        child: const Icon(
+          Icons.arrow_back_rounded,
+          color: Colors.white,
+          size: 22,
+        ),
       ),
     );
   }

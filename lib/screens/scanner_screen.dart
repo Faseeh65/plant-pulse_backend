@@ -6,6 +6,7 @@ import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
+import '../config/api_config.dart';
 import '../services/api_service.dart';
 import '../services/causal_service.dart';
 import '../services/database_service.dart';
@@ -31,7 +32,8 @@ class ScannerScreen extends StatefulWidget {
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateMixin {
+class _ScannerScreenState extends State<ScannerScreen>
+    with TickerProviderStateMixin {
   CameraController? _controller;
   bool _isProcessing = false;
   bool _isCameraReady = false; // Track camera initialization state
@@ -63,6 +65,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       Navigator.pop(context);
     }
   }
+
   late AnimationController _scanLineController;
   late AnimationController _cornersController;
   late AnimationController _flashController;
@@ -85,7 +88,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    _cornersAnimation = CurvedAnimation(parent: _cornersController, curve: Curves.easeOut);
+    _cornersAnimation = CurvedAnimation(
+      parent: _cornersController,
+      curve: Curves.easeOut,
+    );
     _cornersController.forward();
 
     // 2. Scanning line sweeping
@@ -113,7 +119,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       vsync: this,
       duration: const Duration(seconds: 1),
     )..repeat(reverse: true);
-    
+
     // 5. Loading state rotating leaf
     _leafRotationController = AnimationController(
       vsync: this,
@@ -149,7 +155,13 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
       // ── Format & Quality Validation ──────────────────────────────────────
       final String ext = picked.path.split('.').last.toLowerCase();
-      const Set<String> supportedFormats = {'jpg', 'jpeg', 'png', 'webp', 'bmp'};
+      const Set<String> supportedFormats = {
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'bmp',
+      };
 
       if (!supportedFormats.contains(ext)) {
         if (mounted) {
@@ -162,7 +174,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               backgroundColor: Colors.redAccent,
               duration: const Duration(seconds: 3),
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               margin: const EdgeInsets.all(16),
             ),
           );
@@ -185,7 +199,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               backgroundColor: Colors.redAccent,
               duration: const Duration(seconds: 3),
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               margin: const EdgeInsets.all(16),
             ),
           );
@@ -269,7 +285,8 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
         // Detect image decode / format errors from the backend
         final String errStr = e.toString().toLowerCase();
-        final bool isFormatError = errStr.contains('decode') ||
+        final bool isFormatError =
+            errStr.contains('decode') ||
             errStr.contains('format') ||
             errStr.contains('400') ||
             errStr.contains('could not decode');
@@ -285,7 +302,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             backgroundColor: Colors.redAccent,
             duration: const Duration(seconds: 4),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             margin: const EdgeInsets.all(16),
           ),
         );
@@ -314,7 +333,6 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     }
   }
 
-
   Future<Uint8List> compressImage(File imageFile) async {
     final bytes = await imageFile.readAsBytes();
     final image = img.decodeImage(bytes);
@@ -327,11 +345,14 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
   Future<Map<String, dynamic>> _predictViaApi(File imageFile) async {
     // Ensure backend is reachable before sending image
-    final healthOk = await _apiService.checkHealth().timeout(const Duration(seconds: 5), onTimeout: () => false);
+    final healthOk = await _apiService.checkHealth().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => false,
+    );
     if (!healthOk) {
       throw Exception('CONNECTION_FAILED');
     }
-    final uri = Uri.parse('${ApiService.baseUrl}/predict');
+    final uri = ApiConfig.predictUri();
     final compressedBytes = await compressImage(imageFile);
     http.StreamedResponse? streamedResponse;
     for (int i = 0; i < 2; i++) {
@@ -346,39 +367,52 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
           ),
         );
         request.headers['Accept'] = 'application/json';
-        streamedResponse = await request.send().timeout(const Duration(seconds: 25));
+        streamedResponse = await request.send().timeout(
+          const Duration(seconds: 25),
+        );
         break;
       } catch (e) {
         if (i == 1) rethrow;
         await Future.delayed(const Duration(seconds: 1));
       }
     }
-    
+
     if (streamedResponse == null) throw Exception('API_TIMEOUT');
 
     final responseBody = await streamedResponse.stream.bytesToString();
-    
+
     // --- DIAGNOSTIC LOGGING ---
     debugPrint('--- API DIAGNOSTICS ---');
     debugPrint('Target URL: $uri');
-    debugPrint('Image Info: ${imageFile.path} (Size: ${imageFile.lengthSync()} bytes)');
+    debugPrint(
+      'Image Info: ${imageFile.path} (Size: ${imageFile.lengthSync()} bytes)',
+    );
     debugPrint('Response Status: ${streamedResponse.statusCode}');
     debugPrint('Raw Body: $responseBody');
     debugPrint('-----------------------');
 
     if (streamedResponse.statusCode == 200) {
       final decoded = jsonDecode(responseBody) as Map<String, dynamic>;
-      final label = decoded['class_name'] as String? ?? decoded['disease'] as String? ?? decoded['label'] as String? ?? 'Unknown';
+      final label =
+          decoded['class_name'] as String? ??
+          decoded['disease'] as String? ??
+          decoded['label'] as String? ??
+          'Unknown';
       final confidence = (decoded['confidence'] as num?)?.toDouble() ?? 0.0;
       return {'label': label, 'confidence': confidence};
     } else {
-      debugPrint('Predict API error ${streamedResponse.statusCode}: $responseBody');
+      debugPrint(
+        'Predict API error ${streamedResponse.statusCode}: $responseBody',
+      );
       throw Exception('PREDICT_API_ERROR_${streamedResponse.statusCode}');
     }
   }
 
   void _captureAndAnalyze() async {
-    if (_controller == null || !_controller!.value.isInitialized || _isProcessing) return;
+    if (_controller == null ||
+        !_controller!.value.isInitialized ||
+        _isProcessing)
+      return;
 
     // Trigger flash effect
     _flashController.forward(from: 0.0);
@@ -440,7 +474,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               onCompleted: (answers) {
                 if (_isNavigationInProgress) return;
                 _isNavigationInProgress = true;
-                
+
                 final refined = _causalService.refineResult(
                   label: label,
                   originalConfidence: confidence,
@@ -492,7 +526,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             backgroundColor: Colors.redAccent,
             duration: const Duration(seconds: 4),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             margin: const EdgeInsets.all(16),
           ),
         );
@@ -500,7 +536,12 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     }
   }
 
-  void _navigateToResults(String imagePath, RefinedResult result, {double? lat, double? lng}) async {
+  void _navigateToResults(
+    String imagePath,
+    RefinedResult result, {
+    double? lat,
+    double? lng,
+  }) async {
     if (!mounted) return;
 
     setState(() => _isProcessing = true);
@@ -518,7 +559,8 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       diseaseResult = DiseaseResult(
         disease: result.label,
         language: 'en',
-        instruction: 'Treatment data is currently unavailable. Please consult a local agricultural expert.',
+        instruction:
+            'Treatment data is currently unavailable. Please consult a local agricultural expert.',
         dosagePerAcre: 'N/A',
         recommendations: [],
       );
@@ -526,14 +568,14 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id ?? '';
-      
+
       // 1. Save to Local DB (Priority - for Stats & Offline View)
       try {
         await _dbService.saveScan(
           diseaseName: result.label,
           confidence: result.refinedConfidence,
-          causalFactor: result.answers.isNotEmpty 
-              ? "Refined via ${result.answers.where((a)=>a).length} positive symptoms" 
+          causalFactor: result.answers.isNotEmpty
+              ? "Refined via ${result.answers.where((a) => a).length} positive symptoms"
               : "Direct Image Analysis",
           imagePath: imagePath,
           lat: lat,
@@ -559,7 +601,6 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     } catch (e) {
       debugPrint('Persistence failure: $e');
     }
-
 
     if (!mounted) return;
 
@@ -598,9 +639,17 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: Theme.of(context).cardTheme.elevation != 0 
-            ? [BoxShadow(color: Theme.of(context).cardTheme.shadowColor ?? Colors.black12, blurRadius: 12, offset: const Offset(0, 4))] 
-            : null,
+          boxShadow: Theme.of(context).cardTheme.elevation != 0
+              ? [
+                  BoxShadow(
+                    color:
+                        Theme.of(context).cardTheme.shadowColor ??
+                        Colors.black12,
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -621,7 +670,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             Text(
               'Unable to Analyze Image',
               style: TextStyle(
-                color: Theme.of(context).textTheme.titleLarge?.color ?? Colors.black,
+                color:
+                    Theme.of(context).textTheme.titleLarge?.color ??
+                    Colors.black,
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0.3,
@@ -630,38 +681,56 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             const SizedBox(height: 6),
             const SizedBox(height: 1),
             const SizedBox(height: 20),
-            if (e.confidence > 0 && e.confidence < ScanGuard.kConfidenceThreshold)
+            if (e.confidence > 0 &&
+                e.confidence < ScanGuard.kConfidenceThreshold)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.redAccent.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.25)),
+                  border: Border.all(
+                    color: Colors.redAccent.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Text(
-                  'Confidence: ${(e.confidence * 100).toStringAsFixed(1)}%  '  
+                  'Confidence: ${(e.confidence * 100).toStringAsFixed(1)}%  '
                   '(min ${(ScanGuard.kConfidenceThreshold * 100).toStringAsFixed(0)}% required)',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: Colors.redAccent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF152213) : const Color(0xFFF1F8E9),
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF152213)
+                    : const Color(0xFFF1F8E9),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _tipRow(Icons.wb_sunny_outlined,
-                      'Ensure good natural lighting on the leaf.'),
+                  _tipRow(
+                    Icons.wb_sunny_outlined,
+                    'Ensure good natural lighting on the leaf.',
+                  ),
                   const SizedBox(height: 10),
-                  _tipRow(Icons.center_focus_strong_outlined,
-                      'Point camera at a single leaf, filling the frame.'),
+                  _tipRow(
+                    Icons.center_focus_strong_outlined,
+                    'Point camera at a single leaf, filling the frame.',
+                  ),
                   const SizedBox(height: 10),
-                  _tipRow(Icons.do_not_disturb_alt_outlined,
-                      'Avoid backgrounds, hands, or mixed objects.'),
+                  _tipRow(
+                    Icons.do_not_disturb_alt_outlined,
+                    'Avoid backgrounds, hands, or mixed objects.',
+                  ),
                   const SizedBox(height: 14),
                   const Divider(color: Color(0xFF1E3A1A)),
                   const SizedBox(height: 10),
@@ -678,7 +747,8 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                   backgroundColor: Theme.of(context).primaryColor,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
                 icon: const Icon(Icons.camera_alt_outlined, size: 20),
                 label: const Text(
@@ -695,20 +765,24 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   }
 
   Widget _tipRow(IconData icon, String text) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: Theme.of(context).primaryColor, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Text(text,
-                style: TextStyle(
-                  color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: 0.8), 
-                  fontSize: 13, 
-                  height: 1.4
-                )),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, color: Theme.of(context).primaryColor, size: 18),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.color?.withValues(alpha: 0.8),
+            fontSize: 13,
+            height: 1.4,
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 
   void _showConnectionErrorDialog() {
     showDialog(
@@ -746,7 +820,13 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK', style: TextStyle(color: Color(0xFF2ECC71), fontWeight: FontWeight.w900)),
+            child: const Text(
+              'OK',
+              style: TextStyle(
+                color: Color(0xFF2ECC71),
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ],
       ),
@@ -756,8 +836,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   void _showComingSoon(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$feature — Feature Coming Soon',
-          style: const TextStyle(fontWeight: FontWeight.w900)),
+        content: Text(
+          '$feature — Feature Coming Soon',
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
         backgroundColor: const Color(0xFF2ECC71),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
@@ -778,7 +860,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             children: const [
               CircularProgressIndicator(color: Color(0xFF6CFB7B)),
               SizedBox(height: 16),
-              Text('Initializing scanner...', style: TextStyle(color: Colors.white70)),
+              Text(
+                'Initializing scanner...',
+                style: TextStyle(color: Colors.white70),
+              ),
             ],
           ),
         ),
@@ -787,7 +872,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     if (_controller == null || !_controller!.value.isInitialized) {
       return const Scaffold(
         backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator(color: Color(0xFF6CFB7B))),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFF6CFB7B)),
+        ),
       );
     }
 
@@ -798,9 +885,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       body: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: CameraPreview(_controller!),
-          ),
+          RepaintBoundary(child: CameraPreview(_controller!)),
 
           // Premium HUD Overlay (Top & Corners)
           Positioned(
@@ -824,11 +909,16 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                   children: [
                     const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.2),
@@ -841,7 +931,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                         child: BackdropFilter(
                           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -865,14 +958,27 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                                           width: 8,
                                           height: 8,
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFF6CFB7B).withValues(alpha: 0.4 + (0.6 * _shutterPulseController.value)),
+                                            color: const Color(0xFF6CFB7B)
+                                                .withValues(
+                                                  alpha:
+                                                      0.4 +
+                                                      (0.6 *
+                                                          _shutterPulseController
+                                                              .value),
+                                                ),
                                             shape: BoxShape.circle,
                                             boxShadow: [
                                               BoxShadow(
-                                                color: const Color(0xFF6CFB7B).withValues(alpha: 0.5 * _shutterPulseController.value),
+                                                color: const Color(0xFF6CFB7B)
+                                                    .withValues(
+                                                      alpha:
+                                                          0.5 *
+                                                          _shutterPulseController
+                                                              .value,
+                                                    ),
                                                 blurRadius: 8,
                                                 spreadRadius: 2,
-                                              )
+                                              ),
                                             ],
                                           ),
                                         );
@@ -882,7 +988,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                                     Text(
                                       'SYSTEM READY',
                                       style: GoogleFonts.rajdhani(
-                                        color: Colors.white.withValues(alpha: 0.7),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.7,
+                                        ),
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: 2.0,
@@ -916,29 +1024,60 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                       Positioned(
                         top: -20,
                         left: 0,
-                        child: Text('AF-C / LEAF', 
-                          style: GoogleFonts.rajdhani(color: const Color(0xFF6CFB7B).withValues(alpha: 0.5), fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          'AF-C / LEAF',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                       Positioned(
                         top: -20,
                         right: 0,
-                        child: Text('ISO AUTO', 
-                          style: GoogleFonts.rajdhani(color: const Color(0xFF6CFB7B).withValues(alpha: 0.5), fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          'ISO AUTO',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                       Positioned(
                         bottom: -20,
                         left: 0,
-                        child: Text('RICE_MODEL_V2.4', 
-                          style: GoogleFonts.rajdhani(color: const Color(0xFF6CFB7B).withValues(alpha: 0.5), fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          'RICE_MODEL_V2.4',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                      
+
                       AnimatedBuilder(
-                        animation: Listenable.merge([_scanLineController, _cornersController]),
+                        animation: Listenable.merge([
+                          _scanLineController,
+                          _cornersController,
+                        ]),
                         builder: (context, child) {
                           return CustomPaint(
                             painter: _ScannerFramePainter(
-                              scanLineProgress: disableAnimations ? 0.5 : _scanLineAnimation.value,
-                              cornersProgress: disableAnimations ? 1.0 : _cornersAnimation.value,
+                              scanLineProgress: disableAnimations
+                                  ? 0.5
+                                  : _scanLineAnimation.value,
+                              cornersProgress: disableAnimations
+                                  ? 1.0
+                                  : _cornersAnimation.value,
                               color: const Color(0xFF6CFB7B),
                             ),
                             size: Size.infinite,
@@ -957,15 +1096,14 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             animation: _flashAnimation,
             builder: (context, child) {
               return Container(
-                color: Colors.white.withValues(alpha: disableAnimations ? 0.0 : _flashAnimation.value),
+                color: Colors.white.withValues(
+                  alpha: disableAnimations ? 0.0 : _flashAnimation.value,
+                ),
               );
             },
           ),
 
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: _buildBottomBar(),
-          ),
+          Align(alignment: Alignment.bottomCenter, child: _buildBottomBar()),
 
           if (_isProcessing)
             Container(
@@ -980,19 +1118,25 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                         animation: _leafRotationController,
                         builder: (context, child) {
                           return Transform.rotate(
-                            angle: disableAnimations ? 0.0 : _leafRotationController.value * 2 * 3.14159,
+                            angle: disableAnimations
+                                ? 0.0
+                                : _leafRotationController.value * 2 * 3.14159,
                             child: child,
                           );
                         },
-                        child: const Icon(Icons.eco, color: Color(0xFF6CFB7B), size: 48),
+                        child: const Icon(
+                          Icons.eco,
+                          color: Color(0xFF6CFB7B),
+                          size: 48,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Text(
                         'PRECISION ANALYSIS IN PROGRESS',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.rajdhani(
-                          color: const Color(0xFF6CFB7B), 
-                          fontSize: 12, 
+                          color: const Color(0xFF6CFB7B),
+                          fontSize: 12,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 2.0,
                         ),
@@ -1002,9 +1146,9 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                         'Decoding leaf pathology patterns...',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.inter(
-                          color: Colors.white70, 
-                          fontSize: 10, 
-                          fontWeight: FontWeight.w500
+                          color: Colors.white70,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -1045,9 +1189,12 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildNavIcon(Icons.home_filled, () => Navigator.pop(context)),
+                  _buildNavIcon(
+                    Icons.home_filled,
+                    () => Navigator.pop(context),
+                  ),
                   _buildNavIcon(Icons.collections_rounded, _pickFromGallery),
-                  
+
                   // Capture Button
                   GestureDetector(
                     onTap: _isProcessing ? null : _captureAndAnalyze,
@@ -1060,7 +1207,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: const Color(0xFF6CFB7B).withValues(alpha: 0.3 * (1 - _shutterPulseController.value)),
+                              color: const Color(0xFF6CFB7B).withValues(
+                                alpha:
+                                    0.3 * (1 - _shutterPulseController.value),
+                              ),
                               width: 3 * _shutterPulseController.value,
                             ),
                           ),
@@ -1077,23 +1227,50 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFF6CFB7B).withValues(alpha: 0.4),
+                                  color: const Color(
+                                    0xFF6CFB7B,
+                                  ).withValues(alpha: 0.4),
                                   blurRadius: 15,
                                   spreadRadius: 2,
-                                )
+                                ),
                               ],
                             ),
                             child: _isProcessing
-                                ? const Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)))
-                                : const Icon(Icons.camera_rounded, color: Colors.white, size: 32),
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_rounded,
+                                    color: Colors.white,
+                                    size: 32,
+                                  ),
                           ),
                         );
                       },
                     ),
                   ),
 
-                  _buildNavIcon(Icons.history_edu_rounded, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryScreen()))),
-                  _buildNavIcon(Icons.account_circle_rounded, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen()))),
+                  _buildNavIcon(
+                    Icons.history_edu_rounded,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                    ),
+                  ),
+                  _buildNavIcon(
+                    Icons.account_circle_rounded,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ProfileScreen()),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1133,24 +1310,56 @@ class _ScannerFramePainter extends CustomPainter {
     final double pathGap = 0; // Padding from edge
 
     // Top Left
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap + cornerLen, pathGap), paint);
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap, pathGap + cornerLen), paint);
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap + cornerLen, pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap, pathGap + cornerLen),
+      paint,
+    );
 
     // Top Right
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap - cornerLen, pathGap), paint);
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap, pathGap + cornerLen), paint);
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap - cornerLen, pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap, pathGap + cornerLen),
+      paint,
+    );
 
     // Bottom Left
-    canvas.drawLine(Offset(pathGap, size.height - pathGap), Offset(pathGap + cornerLen, size.height - pathGap), paint);
-    canvas.drawLine(Offset(pathGap, size.height - pathGap), Offset(pathGap, size.height - pathGap - cornerLen), paint);
+    canvas.drawLine(
+      Offset(pathGap, size.height - pathGap),
+      Offset(pathGap + cornerLen, size.height - pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, size.height - pathGap),
+      Offset(pathGap, size.height - pathGap - cornerLen),
+      paint,
+    );
 
     // Bottom Right
-    canvas.drawLine(Offset(size.width - pathGap, size.height - pathGap), Offset(size.width - pathGap - cornerLen, size.height - pathGap), paint);
-    canvas.drawLine(Offset(size.width - pathGap, size.height - pathGap), Offset(size.width - pathGap, size.height - pathGap - cornerLen), paint);
+    canvas.drawLine(
+      Offset(size.width - pathGap, size.height - pathGap),
+      Offset(size.width - pathGap - cornerLen, size.height - pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, size.height - pathGap),
+      Offset(size.width - pathGap, size.height - pathGap - cornerLen),
+      paint,
+    );
 
     // Horizontal Scanning Beam
     final double y = size.height * scanLineProgress;
-    
+
     final beamPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -1177,18 +1386,34 @@ class _ScannerFramePainter extends CustomPainter {
     final glowPaint = Paint()
       ..color = color.withValues(alpha: 0.3)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-    
+
     // (We reuse corner logic for glow)
     final double gLen = cornerLen + 4;
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap + gLen, pathGap), glowPaint);
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap, pathGap + gLen), glowPaint);
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap - gLen, pathGap), glowPaint);
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap, pathGap + gLen), glowPaint);
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap + gLen, pathGap),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap, pathGap + gLen),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap - gLen, pathGap),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap, pathGap + gLen),
+      glowPaint,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _ScannerFramePainter oldDelegate) {
-    return oldDelegate.scanLineProgress != scanLineProgress || oldDelegate.cornersProgress != cornersProgress;
+    return oldDelegate.scanLineProgress != scanLineProgress ||
+        oldDelegate.cornersProgress != cornersProgress;
   }
 }
-

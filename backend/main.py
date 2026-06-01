@@ -1,7 +1,7 @@
 import tensorflow as tf
 import os
 from dotenv import load_dotenv
-load_dotenv()
+load_dotenv(override=False)
 
 import numpy as np
 from fastapi import FastAPI, File, UploadFile, HTTPException
@@ -18,17 +18,27 @@ from supabase import create_client, Client
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("PlantPulse-Backend")
 
-# --- SUPABASE CONFIG ---
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+# --- RUNTIME CONFIG ---
+def require_env(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise EnvironmentError(
+            f"Missing required environment variable: {name}. "
+            "Add it to the Hugging Face Space Secrets panel."
+        )
+    return value
 
-supabase: Client = None
-if SUPABASE_URL and SUPABASE_KEY:
-    try:
-        supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-        logger.info("SUCCESS: Supabase client: READY")
-    except Exception as e:
-        logger.error(f"FAILED: Supabase client initialization: {e}")
+
+# Hugging Face Space Secrets are injected as runtime environment variables.
+SUPABASE_URL = require_env("SUPABASE_URL")
+SUPABASE_KEY = require_env("SUPABASE_SERVICE_ROLE_KEY")
+
+try:
+    supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+    logger.info("SUCCESS: Supabase client: READY")
+except Exception:
+    logger.error("FAILED: Supabase client initialization")
+    raise RuntimeError("Supabase client initialization failed") from None
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  PLANT PULSE RICE-TFLITE — PRODUCTION PIPELINE
@@ -365,3 +375,14 @@ async def sync_profile(data: ProfileSync):
     except Exception as e:
         logger.error(f"sync_profile error: {e}")
         return {"status": "error", "detail": str(e)}
+
+if __name__ == "__main__":
+    import uvicorn
+
+    try:
+        port = int(os.getenv("PORT", "7860"))
+    except ValueError:
+        logger.warning("Invalid PORT value provided; falling back to 7860")
+        port = 7860
+
+    uvicorn.run(app, host="0.0.0.0", port=port)

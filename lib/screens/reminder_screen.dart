@@ -22,7 +22,8 @@ class ReminderScreen extends StatefulWidget {
   State<ReminderScreen> createState() => _ReminderScreenState();
 }
 
-class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStateMixin {
+class _ReminderScreenState extends State<ReminderScreen>
+    with TickerProviderStateMixin {
   late Future<List<SprayReminder>> _future;
   final Set<String> _completing = {}; // IDs currently being "done"
 
@@ -38,8 +39,7 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
   Color get _red => const Color(0xFFFF5252);
   Color get _green => Theme.of(context).primaryColor;
 
-  String get _userId =>
-      Supabase.instance.client.auth.currentUser?.id ?? '';
+  String get _userId => Supabase.instance.client.auth.currentUser?.id ?? '';
 
   @override
   void initState() {
@@ -85,15 +85,14 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
   }
 
   void _load() => setState(() {
-        _future = ApiService().fetchActiveReminders(_userId);
-      });
+    _future = ApiService().fetchActiveReminders(_userId);
+  });
 
   // ── mark as done ────────────────────────────────────────────────────────────
   Future<void> _markDone(SprayReminder reminder) async {
     setState(() => _completing.add(reminder.id));
     try {
-      final ok =
-          await ApiService().markReminderComplete(reminder.id, _userId);
+      final ok = await ApiService().markReminderComplete(reminder.id, _userId);
       if (ok) {
         // Cancel OS notification
         await NotificationService.instance.cancelReminder(reminder.notifId);
@@ -110,9 +109,13 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
   }
 
   // ── add reminder dialog ─────────────────────────────────────────────────────
-  Future<void> _showAddDialog({String? plant, String? disease, String? treatment}) async {
-    final plantCtrl     = TextEditingController(text: plant ?? 'Rice');
-    final diseaseCtrl   = TextEditingController(text: disease ?? '');
+  Future<void> _showAddDialog({
+    String? plant,
+    String? disease,
+    String? treatment,
+  }) async {
+    final plantCtrl = TextEditingController(text: plant ?? 'Rice');
+    final diseaseCtrl = TextEditingController(text: disease ?? '');
     final treatmentCtrl = TextEditingController(text: treatment ?? '');
     DateTime? picked;
 
@@ -127,7 +130,8 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
 
     // Extract treatments from causal rules or hardcode common ones
     final treatments = {
-      'bacterial_leaf_blight': 'Copper-based bactericides (e.g., Copper Oxychloride)',
+      'bacterial_leaf_blight':
+          'Copper-based bactericides (e.g., Copper Oxychloride)',
       'brown_spot': 'Mancozeb or Propiconazole',
       'leaf_blast': 'Tricyclazole or Isoprothiolane',
       'leaf_scald': 'Benomyl or Thiophanate-methyl',
@@ -140,10 +144,14 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     // Try to match incoming disease name to keys
     if (disease != null) {
       selectedDiseaseKey = diseases.entries
-          .where((e) => e.value.toLowerCase() == disease.toLowerCase() || e.key.toLowerCase() == disease.toLowerCase())
+          .where(
+            (e) =>
+                e.value.toLowerCase() == disease.toLowerCase() ||
+                e.key.toLowerCase() == disease.toLowerCase(),
+          )
           .map((e) => e.key)
           .firstOrNull;
-      
+
       if (selectedDiseaseKey != null && treatment == null) {
         treatmentCtrl.text = treatments[selectedDiseaseKey] ?? '';
       }
@@ -158,178 +166,277 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
       pageBuilder: (ctx, anim1, anim2) {
         return BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: StatefulBuilder(builder: (ctx, setDlg) {
-            return Center(
-              child: SingleChildScrollView(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 24),
-                    padding: const EdgeInsets.all(28),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).cardColor.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _primary.withValues(alpha: 0.1),
-                          blurRadius: 30,
-                          spreadRadius: 10,
-                        )
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Center(
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: _primary.withValues(alpha: 0.1),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(Icons.add_alarm_rounded, color: _primary, size: 28),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Set Treatment Plan',
-                                style: GoogleFonts.poppins(
-                                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 20,
-                                ),
-                              ),
-                              Text(
-                                'Schedule your next spray action',
-                                style: TextStyle(
-                                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.4),
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
+          child: StatefulBuilder(
+            builder: (ctx, setDlg) {
+              return Center(
+                child: SingleChildScrollView(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 24),
+                      padding: const EdgeInsets.all(28),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).cardColor.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(32),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _primary.withValues(alpha: 0.1),
+                            blurRadius: 30,
+                            spreadRadius: 10,
                           ),
-                        ),
-                        const SizedBox(height: 32),
-                        _dlgDropdown(
-                          label: 'Select Crop',
-                          icon: Icons.eco_outlined,
-                          value: selectedPlant,
-                          items: plants.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-                          onChanged: (val) => setDlg(() => selectedPlant = val),
-                        ),
-                        const SizedBox(height: 16),
-                        _dlgDropdown(
-                          label: 'Detected Disease',
-                          icon: Icons.coronavirus_outlined,
-                          value: selectedDiseaseKey,
-                          items: diseases.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-                          onChanged: (val) {
-                            setDlg(() {
-                              selectedDiseaseKey = val;
-                              diseaseCtrl.text = diseases[val!]!;
-                              treatmentCtrl.text = treatments[val] ?? '';
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        _dlgField(treatmentCtrl, 'Treatment Method', Icons.medical_services_outlined, readOnly: false),
-                        const SizedBox(height: 16),
-                        GestureDetector(
-                          onTap: () async {
-                            final date = await showDatePicker(
-                              context: ctx,
-                              initialDate: DateTime.now().add(const Duration(hours: 1)),
-                              firstDate: DateTime.now(),
-                              lastDate: DateTime.now().add(const Duration(days: 365)),
-                            );
-                            if (date == null) return;
-                            if (!mounted) return;
-                            final time = await showTimePicker(
-                              context: ctx,
-                              initialTime: TimeOfDay.now(),
-                            );
-                            if (time == null) return;
-                            setDlg(() => picked = DateTime(date.year, date.month, date.day, time.hour, time.minute));
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-                            decoration: BoxDecoration(
-                              color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.04),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Theme.of(context).dividerColor),
-                            ),
-                            child: Row(
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Center(
+                            child: Column(
                               children: [
-                                Icon(Icons.calendar_month_outlined, color: _primary, size: 20),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    picked == null ? 'When to schedule?' : _fmt(picked!),
-                                    style: TextStyle(
-                                      color: picked == null
-                                          ? (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.38)
-                                          : (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
-                                      fontSize: 14,
-                                      fontWeight: picked == null ? FontWeight.normal : FontWeight.bold,
-                                    ),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: _primary.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.add_alarm_rounded,
+                                    color: _primary,
+                                    size: 28,
                                   ),
                                 ),
-                                Icon(Icons.keyboard_arrow_down_rounded, color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.2)),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Set Treatment Plan',
+                                  style: GoogleFonts.poppins(
+                                    color:
+                                        (Theme.of(
+                                          context,
+                                        ).textTheme.bodyLarge?.color ??
+                                        Colors.black),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 20,
+                                  ),
+                                ),
+                                Text(
+                                  'Schedule your next spray action',
+                                  style: TextStyle(
+                                    color:
+                                        (Theme.of(
+                                                  context,
+                                                ).textTheme.bodyLarge?.color ??
+                                                Colors.black)
+                                            .withValues(alpha: 0.4),
+                                    fontSize: 12,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 32),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 56,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _primary,
-                              foregroundColor: Colors.black,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                              elevation: 0,
-                            ),
-                            onPressed: () async {
-                              if (picked == null) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Please select a time.')));
-                                return;
-                              }
-                              Navigator.pop(ctx);
-                              await _createReminder(
-                                selectedPlant ?? 'Rice',
-                                diseaseCtrl.text.trim(),
-                                treatmentCtrl.text.trim(),
-                                picked!,
+                          const SizedBox(height: 32),
+                          _dlgDropdown(
+                            label: 'Select Crop',
+                            icon: Icons.eco_outlined,
+                            value: selectedPlant,
+                            items: plants
+                                .map(
+                                  (p) => DropdownMenuItem(
+                                    value: p,
+                                    child: Text(p),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (val) =>
+                                setDlg(() => selectedPlant = val),
+                          ),
+                          const SizedBox(height: 16),
+                          _dlgDropdown(
+                            label: 'Detected Disease',
+                            icon: Icons.coronavirus_outlined,
+                            value: selectedDiseaseKey,
+                            items: diseases.entries
+                                .map(
+                                  (e) => DropdownMenuItem(
+                                    value: e.key,
+                                    child: Text(e.value),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (val) {
+                              setDlg(() {
+                                selectedDiseaseKey = val;
+                                diseaseCtrl.text = diseases[val!]!;
+                                treatmentCtrl.text = treatments[val] ?? '';
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _dlgField(
+                            treatmentCtrl,
+                            'Treatment Method',
+                            Icons.medical_services_outlined,
+                            readOnly: false,
+                          ),
+                          const SizedBox(height: 16),
+                          GestureDetector(
+                            onTap: () async {
+                              final date = await showDatePicker(
+                                context: ctx,
+                                initialDate: DateTime.now().add(
+                                  const Duration(hours: 1),
+                                ),
+                                firstDate: DateTime.now(),
+                                lastDate: DateTime.now().add(
+                                  const Duration(days: 365),
+                                ),
+                              );
+                              if (date == null) return;
+                              if (!mounted) return;
+                              final time = await showTimePicker(
+                                context: ctx,
+                                initialTime: TimeOfDay.now(),
+                              );
+                              if (time == null) return;
+                              setDlg(
+                                () => picked = DateTime(
+                                  date.year,
+                                  date.month,
+                                  date.day,
+                                  time.hour,
+                                  time.minute,
+                                ),
                               );
                             },
-                            child: const Text(
-                              'CONFIRM SCHEDULE',
-                              style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 18,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    (Theme.of(
+                                              context,
+                                            ).textTheme.bodyLarge?.color ??
+                                            Colors.black)
+                                        .withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: Theme.of(context).dividerColor,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.calendar_month_outlined,
+                                    color: _primary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      picked == null
+                                          ? 'When to schedule?'
+                                          : _fmt(picked!),
+                                      style: TextStyle(
+                                        color: picked == null
+                                            ? (Theme.of(context)
+                                                          .textTheme
+                                                          .bodyLarge
+                                                          ?.color ??
+                                                      Colors.black)
+                                                  .withValues(alpha: 0.38)
+                                            : (Theme.of(context)
+                                                      .textTheme
+                                                      .bodyLarge
+                                                      ?.color ??
+                                                  Colors.black),
+                                        fontSize: 14,
+                                        fontWeight: picked == null
+                                            ? FontWeight.normal
+                                            : FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color:
+                                        (Theme.of(
+                                                  context,
+                                                ).textTheme.bodyLarge?.color ??
+                                                Colors.black)
+                                            .withValues(alpha: 0.2),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 32),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _primary,
+                                foregroundColor: Colors.black,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                elevation: 0,
+                              ),
+                              onPressed: () async {
+                                if (picked == null) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Please select a time.'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                Navigator.pop(ctx);
+                                await _createReminder(
+                                  selectedPlant ?? 'Rice',
+                                  diseaseCtrl.text.trim(),
+                                  treatmentCtrl.text.trim(),
+                                  picked!,
+                                );
+                              },
+                              child: const Text(
+                                'CONFIRM SCHEDULE',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            },
+          ),
         );
       },
     );
   }
 
-  Future<void> _createReminder(String plant, String disease,
-      String treatment, DateTime time) async {
+  Future<void> _createReminder(
+    String plant,
+    String disease,
+    String treatment,
+    DateTime time,
+  ) async {
     final recordId = await ApiService().createReminder(
-      userId:        _userId,
-      plantName:     plant,
-      diseaseName:   disease,
+      userId: _userId,
+      plantName: plant,
+      diseaseName: disease,
       treatmentType: treatment,
       scheduledTime: time,
     );
@@ -337,9 +444,9 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     if (recordId != null) {
       // Schedule OS notification
       await NotificationService.instance.scheduleReminder(
-        notifId:       recordId.hashCode.abs() % 2147483647,
-        title:         '🌿 Spray Reminder — $plant',
-        body:          '$disease treatment due: $treatment',
+        notifId: recordId.hashCode.abs() % 2147483647,
+        title: '🌿 Spray Reminder — $plant',
+        body: '$disease treatment due: $treatment',
         scheduledTime: time, // Pass local time for scheduling
       );
       if (mounted) {
@@ -358,7 +465,7 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
   }
 
   String _countdown(DateTime target) {
-    final diff   = target.difference(DateTime.now());
+    final diff = target.difference(DateTime.now());
     if (diff.isNegative) return 'Due now';
     if (diff.inDays > 0) return 'in ${diff.inDays}d ${diff.inHours % 24}h';
     if (diff.inHours > 0) return 'in ${diff.inHours}h ${diff.inMinutes % 60}m';
@@ -374,50 +481,57 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
 
   void _showSnack(String msg, {bool isSuccess = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg, style: TextStyle(fontWeight: FontWeight.w900)),
-      backgroundColor: isSuccess ? _green2 : _red,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      margin: const EdgeInsets.all(16),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: isSuccess ? _green2 : _red,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
-  Widget _dlgField(TextEditingController ctrl, String label, IconData icon, {bool readOnly = false}) =>
-      TextField(
-        controller: ctrl,
-        readOnly: readOnly,
-        style: TextStyle(
-          color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black), 
-          fontSize: 14,
-          height: 1.3,
-        ),
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: _green, size: 18),
-          hintText: label,
-          hintStyle: TextStyle(
-            color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.38), 
-            fontSize: 13,
-            height: 1.3,
-          ),
-          filled: true,
-          fillColor: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.04),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: _green, width: 1.5),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        ),
-      );
+  Widget _dlgField(
+    TextEditingController ctrl,
+    String label,
+    IconData icon, {
+    bool readOnly = false,
+  }) => TextField(
+    controller: ctrl,
+    readOnly: readOnly,
+    style: TextStyle(
+      color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
+      fontSize: 14,
+      height: 1.3,
+    ),
+    decoration: InputDecoration(
+      prefixIcon: Icon(icon, color: _green, size: 18),
+      hintText: label,
+      hintStyle: TextStyle(
+        color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+            .withValues(alpha: 0.38),
+        fontSize: 13,
+        height: 1.3,
+      ),
+      filled: true,
+      fillColor: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+          .withValues(alpha: 0.04),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: _green, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+    ),
+  );
 
   Widget _dlgDropdown({
     required String label,
@@ -425,41 +539,42 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     required dynamic value,
     required List<DropdownMenuItem<dynamic>> items,
     required ValueChanged<dynamic> onChanged,
-  }) =>
-      DropdownButtonFormField<dynamic>(
-        initialValue: value,
-        items: items,
-        onChanged: onChanged,
-        style: TextStyle(
-          color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
-          fontSize: 14,
-        ),
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: _green, size: 18),
-          labelText: label,
-          labelStyle: TextStyle(
-            color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.38),
-            fontSize: 13,
-          ),
-          filled: true,
-          fillColor: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.04),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: _green, width: 1.5),
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        ),
-        dropdownColor: Theme.of(context).cardColor,
-        icon: Icon(Icons.arrow_drop_down, color: _green),
-      );
+  }) => DropdownButtonFormField<dynamic>(
+    initialValue: value,
+    items: items,
+    onChanged: onChanged,
+    style: TextStyle(
+      color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
+      fontSize: 14,
+    ),
+    decoration: InputDecoration(
+      prefixIcon: Icon(icon, color: _green, size: 18),
+      labelText: label,
+      labelStyle: TextStyle(
+        color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+            .withValues(alpha: 0.38),
+        fontSize: 13,
+      ),
+      filled: true,
+      fillColor: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+          .withValues(alpha: 0.04),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Theme.of(context).dividerColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: _green, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    ),
+    dropdownColor: Theme.of(context).cardColor,
+    icon: Icon(Icons.arrow_drop_down, color: _green),
+  );
 
   // ── build ────────────────────────────────────────────────────────────────────
   @override
@@ -467,14 +582,20 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0A0E0A) : const Color(0xFFF8FFF5),
+      backgroundColor: isDark
+          ? const Color(0xFF0A0E0A)
+          : const Color(0xFFF8FFF5),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: isDark ? Colors.white70 : Colors.black87, size: 20),
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            color: isDark ? Colors.white70 : Colors.black87,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -506,19 +627,20 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {
                   return Center(
-                    child: CircularProgressIndicator(color: _green, strokeWidth: 2.5),
+                    child: CircularProgressIndicator(
+                      color: _green,
+                      strokeWidth: 2.5,
+                    ),
                   );
                 }
                 if (snap.hasError) return _errorState(snap.error.toString());
                 final reminders = snap.data ?? [];
-                
+
                 return CustomScrollView(
                   physics: const BouncingScrollPhysics(),
                   slivers: [
                     // Moving Logo Header
-                    SliverToBoxAdapter(
-                      child: _buildMovingLogoHeader(isDark),
-                    ),
+                    SliverToBoxAdapter(child: _buildMovingLogoHeader(isDark)),
 
                     if (reminders.isEmpty)
                       SliverFillRemaining(
@@ -554,12 +676,18 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
             Positioned(
               top: -100 + (20 * _blobController.value),
               right: -100,
-              child: _blob(300, const Color(0xFF6CFB7B).withValues(alpha: isDark ? 0.05 : 0.1)),
+              child: _blob(
+                300,
+                const Color(0xFF6CFB7B).withValues(alpha: isDark ? 0.05 : 0.1),
+              ),
             ),
             Positioned(
               bottom: 100 - (30 * _blobController.value),
               left: -50,
-              child: _blob(250, _primary.withValues(alpha: isDark ? 0.03 : 0.07)),
+              child: _blob(
+                250,
+                _primary.withValues(alpha: isDark ? 0.03 : 0.07),
+              ),
             ),
           ],
         );
@@ -571,10 +699,7 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
         child: Container(color: Colors.transparent),
@@ -601,14 +726,16 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
             child: Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.05) : _primary.withValues(alpha: 0.1),
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : _primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
                     color: _primary.withValues(alpha: 0.2),
                     blurRadius: 30,
                     spreadRadius: 2,
-                  )
+                  ),
                 ],
               ),
               child: Icon(
@@ -654,7 +781,7 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
                 color: _primary.withValues(alpha: 0.3 * _pulseController.value),
                 blurRadius: 15,
                 spreadRadius: 8 * _pulseController.value,
-              )
+              ),
             ],
           ),
           child: child,
@@ -668,7 +795,6 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
     );
   }
 
-
   Widget _reminderCard(SprayReminder r) {
     final urgency = _urgencyColor(r.scheduledTime);
     final isCompleting = _completing.contains(r.id);
@@ -681,10 +807,14 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
         child: Container(
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.7),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.03)
+                : Colors.white.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(28),
             border: Border.all(
-              color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.05),
             ),
           ),
           child: Padding(
@@ -727,7 +857,10 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: urgency.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
@@ -763,7 +896,11 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(Icons.access_time_rounded, color: isDark ? Colors.white24 : Colors.black26, size: 14),
+                    Icon(
+                      Icons.access_time_rounded,
+                      color: isDark ? Colors.white24 : Colors.black26,
+                      size: 14,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       _fmt(r.scheduledTime.toLocal()),
@@ -780,7 +917,12 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
                   width: double.infinity,
                   height: 48,
                   child: isCompleting
-                      ? Center(child: CircularProgressIndicator(color: _green, strokeWidth: 2))
+                      ? Center(
+                          child: CircularProgressIndicator(
+                            color: _green,
+                            strokeWidth: 2,
+                          ),
+                        )
                       : ElevatedButton.icon(
                           onPressed: () => _markDone(r),
                           style: ElevatedButton.styleFrom(
@@ -789,10 +931,15 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
-                              side: BorderSide(color: _primary.withValues(alpha: 0.3)),
+                              side: BorderSide(
+                                color: _primary.withValues(alpha: 0.3),
+                              ),
                             ),
                           ),
-                          icon: const Icon(Icons.check_circle_outline, size: 18),
+                          icon: const Icon(
+                            Icons.check_circle_outline,
+                            size: 18,
+                          ),
                           label: Text(
                             'MARK COMPLETED',
                             style: GoogleFonts.poppins(
@@ -814,90 +961,114 @@ class _ReminderScreenState extends State<ReminderScreen> with TickerProviderStat
   // ── states ───────────────────────────────────────────────────────────────────
 
   Widget _emptyState() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedBuilder(
-                animation: _headerIconController,
-                builder: (context, child) {
-                  return Transform.scale(
-                    scale: 1.0 + (0.1 * _headerIconController.value),
-                    child: Container(
-                      padding: const EdgeInsets.all(40),
-                      decoration: BoxDecoration(
-                        color: _primary.withValues(alpha: 0.05),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.notifications_none_rounded, color: _primary.withValues(alpha: 0.3), size: 100),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'NO REMINDERS',
-                style: GoogleFonts.poppins(
-                  color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.2,
+    child: Padding(
+      padding: const EdgeInsets.all(40),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _headerIconController,
+            builder: (context, child) {
+              return Transform.scale(
+                scale: 1.0 + (0.1 * _headerIconController.value),
+                child: Container(
+                  padding: const EdgeInsets.all(40),
+                  decoration: BoxDecoration(
+                    color: _primary.withValues(alpha: 0.05),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.notifications_none_rounded,
+                    color: _primary.withValues(alpha: 0.3),
+                    size: 100,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Schedule your next treatment action\nby tapping the plus button.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.4),
-                  fontSize: 14,
-                  height: 1.5,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+              );
+            },
           ),
-        ),
-      );
+          const SizedBox(height: 32),
+          Text(
+            'NO REMINDERS',
+            style: GoogleFonts.poppins(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white
+                  : Colors.black,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Schedule your next treatment action\nby tapping the plus button.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+                      .withValues(alpha: 0.4),
+              fontSize: 14,
+              height: 1.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _errorState(String error) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.cloud_off_outlined,
-                  color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.24), size: 64),
-              const SizedBox(height: 16),
-              Text('Could not load reminders',
-                  style: TextStyle(
-                      color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900)),
-              const SizedBox(height: 8),
-              Text(
-                error.contains('503')
-                    ? 'Database Offline: Please ensure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are added to your Railway Variables.'
-                    : 'Check your internet connection.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black).withValues(alpha: 0.45), fontSize: 13, height: 1.4),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: _green,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12))),
-                icon: Icon(Icons.refresh),
-                label: Text('Retry',
-                    style: TextStyle(fontWeight: FontWeight.w900)),
-                onPressed: _load,
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.cloud_off_outlined,
+            color:
+                (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+                    .withValues(alpha: 0.24),
+            size: 64,
           ),
-        ),
-      );
+          const SizedBox(height: 16),
+          Text(
+            'Could not load reminders',
+            style: TextStyle(
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ??
+                  Colors.black),
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            error.contains('503')
+                ? 'Database offline. Please ensure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are configured in your backend secrets.'
+                : 'Check your internet connection.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color:
+                  (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black)
+                      .withValues(alpha: 0.45),
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _green,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: Icon(Icons.refresh),
+            label: Text('Retry', style: TextStyle(fontWeight: FontWeight.w900)),
+            onPressed: _load,
+          ),
+        ],
+      ),
+    ),
+  );
 }
