@@ -16,7 +16,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-
+ 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "8.11.1" apply false
