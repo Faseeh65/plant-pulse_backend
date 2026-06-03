@@ -1,8 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/causal_logic.dart';
-import '../providers/locale_provider.dart';
-import 'package:provider/provider.dart';
 
 class QuestionnaireOverlay extends StatefulWidget {
   final String label;
@@ -22,9 +20,11 @@ class QuestionnaireOverlay extends StatefulWidget {
   State<QuestionnaireOverlay> createState() => _QuestionnaireOverlayState();
 }
 
-class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with TickerProviderStateMixin {
+class _QuestionnaireOverlayState extends State<QuestionnaireOverlay>
+    with TickerProviderStateMixin {
   int _currentIndex = 0;
   final List<bool> _answers = [];
+  bool _isFinished = false;
 
   // Animations
   late AnimationController _cardController;
@@ -39,7 +39,7 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
   @override
   void initState() {
     super.initState();
-    
+
     _cardController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
@@ -52,19 +52,26 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
       vsync: this,
       duration: const Duration(milliseconds: 800),
     );
-    _progressAnimation = Tween<double>(begin: 0.0, end: 1.0 / widget.questions.length).animate(
-      CurvedAnimation(parent: _progressController, curve: Curves.easeInOut),
-    );
+    _progressAnimation =
+        Tween<double>(begin: 0.0, end: 1.0 / widget.questions.length).animate(
+          CurvedAnimation(parent: _progressController, curve: Curves.easeInOut),
+        );
 
     _buttonsController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
     _noButtonScale = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _buttonsController, curve: const Interval(0.0, 0.6, curve: Curves.elasticOut)),
+      CurvedAnimation(
+        parent: _buttonsController,
+        curve: const Interval(0.0, 0.6, curve: Curves.elasticOut),
+      ),
     );
     _yesButtonScale = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _buttonsController, curve: const Interval(0.3, 0.9, curve: Curves.elasticOut)),
+      CurvedAnimation(
+        parent: _buttonsController,
+        curve: const Interval(0.3, 0.9, curve: Curves.elasticOut),
+      ),
     );
 
     _cardController.forward();
@@ -81,32 +88,39 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
   }
 
   void _submitAnswer(bool answer) {
+    if (_isFinished) return;
     _answers.add(answer);
     if (_currentIndex < widget.questions.length - 1) {
       setState(() {
         _currentIndex++;
       });
-      
+
       // Update Progress
       double nextProgress = (_currentIndex + 1) / widget.questions.length;
-      _progressAnimation = Tween<double>(
-        begin: _progressAnimation.value,
-        end: nextProgress,
-      ).animate(CurvedAnimation(parent: _progressController, curve: Curves.easeInOut));
-      
+      _progressAnimation =
+          Tween<double>(
+            begin: _progressAnimation.value,
+            end: nextProgress,
+          ).animate(
+            CurvedAnimation(
+              parent: _progressController,
+              curve: Curves.easeInOut,
+            ),
+          );
+
       _cardController.forward(from: 0.0);
       _progressController.forward(from: 0.0);
       _buttonsController.forward(from: 0.0);
     } else {
+      _isFinished = true;
       widget.onCompleted(_answers);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final locale = context.watch<LocaleProvider>().locale.languageCode;
     final currentQuestion = widget.questions[_currentIndex];
-    final questionText = locale == 'ur' ? currentQuestion.urduText : currentQuestion.englishText;
+    final questionText = currentQuestion.englishText;
     final disableAnimations = MediaQuery.of(context).disableAnimations;
 
     return Scaffold(
@@ -116,29 +130,32 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
           // Background Blur
           BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(color: Colors.black.withOpacity(0.7)),
+            child: Container(color: Colors.black.withValues(alpha: 0.7)),
           ),
-          
+
           Center(
             child: AnimatedBuilder(
               animation: _cardController,
               builder: (context, child) {
-                double slide = disableAnimations ? 0.0 : (1 - _cardSlideAnimation.value) * 100;
+                final cardProgress = disableAnimations
+                    ? 1.0
+                    : _cardSlideAnimation.value.clamp(0.0, 1.0);
+                final slide = (1 - cardProgress) * 100;
+
                 return Transform.translate(
                   offset: Offset(0, slide),
-                  child: Opacity(
-                    opacity: disableAnimations ? 1.0 : _cardSlideAnimation.value,
-                    child: child,
-                  ),
+                  child: Opacity(opacity: cardProgress, child: child),
                 );
               },
               child: Container(
                 width: MediaQuery.of(context).size.width * 0.85,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A1A1A).withOpacity(0.9),
+                  color: const Color(0xFF1A1A1A).withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: Colors.white.withOpacity(0.1)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.1),
+                  ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -147,25 +164,32 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
                     AnimatedBuilder(
                       animation: _progressAnimation,
                       builder: (context, child) {
+                        final progress = disableAnimations
+                            ? (_currentIndex + 1) / widget.questions.length
+                            : _progressAnimation.value.clamp(0.0, 1.0);
                         return LinearProgressIndicator(
-                          value: disableAnimations ? (_currentIndex + 1) / widget.questions.length : _progressAnimation.value,
-                          backgroundColor: Colors.white.withOpacity(0.1),
-                          color: const Color(0xFF6CFB7B),
+                          value: progress,
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          color: Theme.of(context).primaryColor,
                           borderRadius: BorderRadius.circular(10),
                         );
                       },
                     ),
                     const SizedBox(height: 30),
-                    
+
                     // Question Icon
-                    const Icon(Icons.help_outline, color: Color(0xFF6CFB7B), size: 48),
+                    Icon(
+                      Icons.help_outline,
+                      color: Theme.of(context).primaryColor,
+                      size: 48,
+                    ),
                     const SizedBox(height: 20),
-                    
+
                     // Question Text
                     Text(
-                      locale == 'ur' ? 'تشخیصی سوالات' : 'Diagnostic Questions',
+                      'Diagnostic Questions',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
                       ),
@@ -182,15 +206,17 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
                       ),
                     ),
                     const SizedBox(height: 40),
-                    
+
                     // 2. & 4. Staggered reveal and Bounce buttons
                     Row(
                       children: [
                         Expanded(
                           child: ScaleTransition(
-                            scale: disableAnimations ? const AlwaysStoppedAnimation(1.0) : _noButtonScale,
+                            scale: disableAnimations
+                                ? const AlwaysStoppedAnimation(1.0)
+                                : _noButtonScale,
                             child: _buildActionButton(
-                              text: locale == 'ur' ? 'نہیں' : 'No',
+                              text: 'No',
                               isPrimary: false,
                               onTap: () => _submitAnswer(false),
                             ),
@@ -199,9 +225,11 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
                         const SizedBox(width: 15),
                         Expanded(
                           child: ScaleTransition(
-                            scale: disableAnimations ? const AlwaysStoppedAnimation(1.0) : _yesButtonScale,
+                            scale: disableAnimations
+                                ? const AlwaysStoppedAnimation(1.0)
+                                : _yesButtonScale,
                             child: _buildActionButton(
-                              text: locale == 'ur' ? 'جی ہاں' : 'Yes',
+                              text: 'Yes',
                               isPrimary: true,
                               onTap: () => _submitAnswer(true),
                             ),
@@ -209,16 +237,16 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
                         ),
                       ],
                     ),
-                    
+
                     const SizedBox(height: 20),
-                    
+
                     // Skip Button
                     TextButton(
                       onPressed: widget.onSkip,
                       child: Text(
-                        locale == 'ur' ? 'چھوڑیں (ماہرین کے لیے)' : 'Skip (for experts)',
+                        'Skip (for experts)',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.3),
+                          color: Colors.white.withValues(alpha: 0.3),
                           fontSize: 14,
                         ),
                       ),
@@ -233,21 +261,29 @@ class _QuestionnaireOverlayState extends State<QuestionnaireOverlay> with Ticker
     );
   }
 
-  Widget _buildActionButton({required String text, required bool isPrimary, required VoidCallback onTap}) {
+  Widget _buildActionButton({
+    required String text,
+    required bool isPrimary,
+    required VoidCallback onTap,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 50,
         decoration: BoxDecoration(
-          color: isPrimary ? const Color(0xFF6CFB7B) : Colors.white.withOpacity(0.05),
+          color: isPrimary
+              ? Theme.of(context).primaryColor
+              : Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(15),
-          border: isPrimary ? null : Border.all(color: Colors.white.withOpacity(0.1)),
+          border: isPrimary
+              ? null
+              : Border.all(color: Colors.white.withValues(alpha: 0.1)),
         ),
         child: Center(
           child: Text(
             text,
             style: TextStyle(
-              color: isPrimary ? Colors.black : Colors.white,
+              color: Colors.white,
               fontSize: 16,
               fontWeight: FontWeight.w900,
             ),

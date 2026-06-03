@@ -1,22 +1,31 @@
+// ignore_for_file: unused_element
+
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
+import '../config/api_config.dart';
 import '../services/api_service.dart';
 import '../services/causal_service.dart';
 import '../services/database_service.dart';
 import '../services/scan_guard.dart';
+import 'package:geolocator/geolocator.dart';
+
 import '../models/causal_logic.dart';
 import '../models/disease_result.dart';
 import 'results_screen.dart';
 import 'history_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:image/image.dart' as img;
+import 'dart:typed_data';
 import '../widgets/questionnaire_overlay.dart';
 import '../utils/string_extensions.dart';
 import 'profile_screen.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
@@ -25,13 +34,46 @@ class ScannerScreen extends StatefulWidget {
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateMixin {
+class _ScannerScreenState extends State<ScannerScreen>
+    with TickerProviderStateMixin {
   CameraController? _controller;
   bool _isProcessing = false;
+  bool _isCameraReady = false; // Track camera initialization state
+  bool _isLoadingOverlayVisible = false;
   final CausalService _causalService = CausalService();
   final ApiService _apiService = ApiService();
+  final DatabaseService _dbService = DatabaseService();
 
-  // Animations
+  // Added loading overlay method
+  void _showLoadingOverlay() {
+    if (!mounted || _isLoadingOverlayVisible) return;
+    _isLoadingOverlayVisible = true;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (context) => Center(
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const CircularProgressIndicator(color: Colors.white),
+        ),
+      ),
+    );
+  }
+
+  void _hideLoadingOverlay() {
+    if (!_isLoadingOverlayVisible || !mounted) return;
+    _isLoadingOverlayVisible = false;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop()) {
+      navigator.pop();
+    }
+  }
+
   late AnimationController _scanLineController;
   late AnimationController _cornersController;
   late AnimationController _flashController;
@@ -40,10 +82,13 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   late Animation<double> _scanLineAnimation;
   late Animation<double> _cornersAnimation;
   late Animation<double> _flashAnimation;
+  late AnimationController _shutterPulseController;
+  bool _isNavigationInProgress = false;
 
   @override
   void initState() {
     super.initState();
+    // Start camera initialization without waiting for backend health.
     _initializeCamera();
 
     // 1. Scanning frame corners drawing
@@ -51,7 +96,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    _cornersAnimation = CurvedAnimation(parent: _cornersController, curve: Curves.easeOut);
+    _cornersAnimation = CurvedAnimation(
+      parent: _cornersController,
+      curve: Curves.easeOut,
+    );
     _cornersController.forward();
 
     // 2. Scanning line sweeping
@@ -74,7 +122,13 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       TweenSequenceItem(tween: Tween<double>(begin: 0.3, end: 0.0), weight: 50),
     ]).animate(_flashController);
 
-    // 4. Loading state rotating leaf
+    // 4. Shutter pulse
+    _shutterPulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 1),
+    )..repeat(reverse: true);
+
+    // 5. Loading state rotating leaf
     _leafRotationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -89,6 +143,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     _cornersController.dispose();
     _flashController.dispose();
     _leafRotationController.dispose();
+    _shutterPulseController.dispose();
     super.dispose();
   }
 
@@ -108,20 +163,28 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
       // ── Format & Quality Validation ──────────────────────────────────────
       final String ext = picked.path.split('.').last.toLowerCase();
-      const Set<String> supportedFormats = {'jpg', 'jpeg', 'png', 'webp', 'bmp'};
+      const Set<String> supportedFormats = {
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'bmp',
+      };
 
       if (!supportedFormats.contains(ext)) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: const Text(
-                'Unsupported image format or quality.\nغیر معاون تصویر فارمیٹ۔',
+                'Unsupported image format or quality.',
                 style: TextStyle(fontWeight: FontWeight.w900),
               ),
               backgroundColor: Colors.redAccent,
               duration: const Duration(seconds: 3),
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               margin: const EdgeInsets.all(16),
             ),
           );
@@ -138,13 +201,15 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: const Text(
-                'Unsupported image format or quality. Image is too small.\nتصویر بہت چھوٹی ہے۔',
+                'Unsupported image format or quality. Image is too small.',
                 style: TextStyle(fontWeight: FontWeight.w900),
               ),
               backgroundColor: Colors.redAccent,
               duration: const Duration(seconds: 3),
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               margin: const EdgeInsets.all(16),
             ),
           );
@@ -152,11 +217,14 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         return;
       }
 
-      // ── Immediately enter loading state & predict ──────────────────────
-      setState(() => _isProcessing = true);
-
+      // Show loading overlay before prediction
+      _showLoadingOverlay();
       final rawResult = await _predictViaApi(imageFile);
-      final String label      = rawResult['label'] as String;
+      _hideLoadingOverlay();
+      if (rawResult.isEmpty) {
+        throw Exception('EMPTY_RESPONSE');
+      }
+      final String label = rawResult['label'] as String;
       final double confidence = rawResult['confidence'] as double;
 
       ScanGuard.instance.validate(label, confidence);
@@ -187,16 +255,22 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               label: label,
               questions: _causalService.staticQuestions,
               onCompleted: (answers) {
+                if (_isNavigationInProgress) return;
+                _isNavigationInProgress = true;
+
                 final refined = _causalService.refineResult(
                   label: label,
                   originalConfidence: confidence,
                   answers: answers,
                 );
-                Navigator.pop(ctx);
+                Navigator.of(ctx).pop();
                 _navigateToResults(picked.path, refined);
               },
               onSkip: () {
-                Navigator.pop(ctx);
+                if (_isNavigationInProgress) return;
+                _isNavigationInProgress = true;
+
+                Navigator.of(ctx).pop();
                 _navigateToResults(
                   picked.path,
                   RefinedResult(
@@ -225,7 +299,8 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
         // Detect image decode / format errors from the backend
         final String errStr = e.toString().toLowerCase();
-        final bool isFormatError = errStr.contains('decode') ||
+        final bool isFormatError =
+            errStr.contains('decode') ||
             errStr.contains('format') ||
             errStr.contains('400') ||
             errStr.contains('could not decode');
@@ -234,14 +309,16 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
           SnackBar(
             content: Text(
               isFormatError
-                  ? 'Unsupported image format or quality.\nغیر معاون تصویر فارمیٹ یا کوالٹی۔'
-                  : 'Scan Error: $e\nسکین میں خرابی آ گئی۔ دوبارہ کوشش کریں۔',
+                  ? 'Unsupported image format or quality.'
+                  : 'Scan Error: Unable to reach server. Please check your connection.',
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
             backgroundColor: Colors.redAccent,
-            duration: const Duration(seconds: 3),
+            duration: const Duration(seconds: 4),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             margin: const EdgeInsets.all(16),
           ),
         );
@@ -253,61 +330,110 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) return;
-
       _controller = CameraController(
         cameras.first,
-        ResolutionPreset.high,
+        // Use low resolution for faster preview init
+        ResolutionPreset.low,
         enableAudio: false,
       );
-
       await _controller!.initialize();
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {
+          _isCameraReady = true;
+        });
+      }
     } catch (e) {
       debugPrint('Camera error: $e');
     }
   }
 
-  Future<Map<String, dynamic>> _predictViaApi(File imageFile) async {
-    final uri = Uri.parse('${ApiService.baseUrl}/predict');
-    final request = http.MultipartRequest('POST', uri);
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        'file',
-        imageFile.path,
-        contentType: MediaType('image', 'jpeg'),
-      ),
-    );
-    request.headers['Accept'] = 'application/json';
+  Future<Uint8List> compressImage(File imageFile) async {
+    final bytes = await imageFile.readAsBytes();
+    final image = img.decodeImage(bytes);
+    if (image == null) return bytes;
+    // Reduce size to speed up upload while preserving enough detail.
+    // Reduce size further for quicker upload while keeping sufficient detail
+    final resized = img.copyResize(image, width: 400);
+    return Uint8List.fromList(img.encodeJpg(resized, quality: 75));
+  }
 
-    final streamedResponse = await request.send().timeout(const Duration(seconds: 30));
+  Future<Map<String, dynamic>> _predictViaApi(File imageFile) async {
+    // Warm sleeping hosts, but do not fail the scan on this preflight alone.
+    // Hugging Face Spaces can take longer than a quick health check to wake.
+    final healthOk = await _apiService.checkHealth();
+    if (!healthOk) {
+      debugPrint('Health check failed; attempting prediction upload anyway.');
+    }
+
+    final uri = ApiConfig.predictUri();
+    final compressedBytes = await compressImage(imageFile);
+    http.StreamedResponse? streamedResponse;
+    for (int i = 0; i < 3; i++) {
+      try {
+        final request = http.MultipartRequest('POST', uri);
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            compressedBytes,
+            filename: 'scan.jpg',
+            contentType: MediaType('image', 'jpeg'),
+          ),
+        );
+        request.headers['Accept'] = 'application/json';
+        streamedResponse = await request.send().timeout(
+          const Duration(seconds: 60),
+        );
+        break;
+      } catch (e) {
+        debugPrint('Predict upload attempt ${i + 1} failed: $e');
+        if (i == 2) rethrow;
+        await Future.delayed(Duration(seconds: 2 + i));
+      }
+    }
+
+    if (streamedResponse == null) throw Exception('API_TIMEOUT');
+
     final responseBody = await streamedResponse.stream.bytesToString();
-    
+
     // --- DIAGNOSTIC LOGGING ---
     debugPrint('--- API DIAGNOSTICS ---');
     debugPrint('Target URL: $uri');
-    debugPrint('Image Info: ${imageFile.path} (Size: ${imageFile.lengthSync()} bytes)');
+    debugPrint(
+      'Image Info: ${imageFile.path} (Size: ${imageFile.lengthSync()} bytes)',
+    );
     debugPrint('Response Status: ${streamedResponse.statusCode}');
     debugPrint('Raw Body: $responseBody');
     debugPrint('-----------------------');
 
     if (streamedResponse.statusCode == 200) {
       final decoded = jsonDecode(responseBody) as Map<String, dynamic>;
-      final label = decoded['class_name'] as String? ?? decoded['disease'] as String? ?? decoded['label'] as String? ?? 'Unknown';
+      final label =
+          decoded['class_name'] as String? ??
+          decoded['disease'] as String? ??
+          decoded['label'] as String? ??
+          'Unknown';
       final confidence = (decoded['confidence'] as num?)?.toDouble() ?? 0.0;
       return {'label': label, 'confidence': confidence};
     } else {
-      debugPrint('Predict API error ${streamedResponse.statusCode}: $responseBody');
+      debugPrint(
+        'Predict API error ${streamedResponse.statusCode}: $responseBody',
+      );
       throw Exception('PREDICT_API_ERROR_${streamedResponse.statusCode}');
     }
   }
 
   void _captureAndAnalyze() async {
-    if (_controller == null || !_controller!.value.isInitialized || _isProcessing) return;
+    if (_controller == null ||
+        !_controller!.value.isInitialized ||
+        _isProcessing) {
+      return;
+    }
 
     // Trigger flash effect
     _flashController.forward(from: 0.0);
 
     setState(() => _isProcessing = true);
+    _showLoadingOverlay();
 
     try {
       final XFile photo = await _controller!.takePicture();
@@ -317,8 +443,22 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       final String label = rawResult['label'] as String;
       final double confidence = rawResult['confidence'] as double;
 
+      // New: Capture GPS for Historical Mapping
+      double? lat, lng;
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 5),
+        );
+        lat = pos.latitude;
+        lng = pos.longitude;
+      } catch (e) {
+        debugPrint('GPS capture skipped: $e');
+      }
+
       ScanGuard.instance.validate(label, confidence);
 
+      _hideLoadingOverlay();
       if (!mounted) return;
 
       final bool isHealthy = label.toLowerCase().contains('healthy');
@@ -334,6 +474,8 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             secondaryInspectionRequired: false,
             answers: [],
           ),
+          lat: lat,
+          lng: lng,
         );
       } else {
         if (!mounted) return;
@@ -345,16 +487,22 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               label: label,
               questions: _causalService.staticQuestions,
               onCompleted: (answers) {
+                if (_isNavigationInProgress) return;
+                _isNavigationInProgress = true;
+
                 final refined = _causalService.refineResult(
                   label: label,
                   originalConfidence: confidence,
                   answers: answers,
                 );
-                Navigator.pop(ctx);
-                _navigateToResults(photo.path, refined);
+                Navigator.of(ctx).pop();
+                _navigateToResults(photo.path, refined, lat: lat, lng: lng);
               },
               onSkip: () {
-                Navigator.pop(ctx);
+                if (_isNavigationInProgress) return;
+                _isNavigationInProgress = true;
+
+                Navigator.of(ctx).pop();
                 _navigateToResults(
                   photo.path,
                   RefinedResult(
@@ -364,46 +512,51 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
                     secondaryInspectionRequired: false,
                     answers: [],
                   ),
+                  lat: lat,
+                  lng: lng,
                 );
               },
             );
           },
         );
       }
-    } catch (e) {
-      debugPrint('SCAN ERROR: $e');
+    } on UnrecognizedScanException catch (e) {
+      _hideLoadingOverlay();
+      debugPrint('CAPTURE SCAN REJECTED: $e');
       if (mounted) {
         setState(() => _isProcessing = false);
-
-        if (e is UnrecognizedScanException) {
-          _showRejectionSheet(e);
-          return;
-        }
-
-        final isConnError = e.toString().contains('CONNECT') ||
-            e.toString().contains('SocketException') ||
-            e.toString().contains('TimeoutException') ||
-            e.toString().contains('CONNECTION_FAILED');
-
-        if (isConnError) {
-          _showConnectionErrorDialog();
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Scan Error: $e\nسکین میں خرابی آ گئی۔ دوبارہ کوشش کریں۔',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-              backgroundColor: Colors.redAccent,
-              duration: const Duration(seconds: 3),
+        _showRejectionSheet(e);
+      }
+    } catch (e) {
+      _hideLoadingOverlay();
+      debugPrint('CAPTURE SCAN ERROR: $e');
+      if (mounted) {
+        setState(() => _isProcessing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Scan Error: Unable to reach server. Please check your connection.',
+              style: TextStyle(fontWeight: FontWeight.w900),
             ),
-          );
-        }
+            backgroundColor: Colors.redAccent,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            margin: const EdgeInsets.all(16),
+          ),
+        );
       }
     }
   }
 
-  void _navigateToResults(String imagePath, RefinedResult result) async {
+  void _navigateToResults(
+    String imagePath,
+    RefinedResult result, {
+    double? lat,
+    double? lng,
+  }) async {
     if (!mounted) return;
 
     setState(() => _isProcessing = true);
@@ -411,17 +564,17 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
     DiseaseResult? diseaseResult;
 
     try {
-      final lang = Localizations.localeOf(context).languageCode;
       diseaseResult = await _apiService.fetchDiagnosisDetails(
         result.label,
-        lang: lang,
+        lang: 'en',
       );
     } catch (e) {
       debugPrint('FastAPI fetch failed (using fallback): $e');
       diseaseResult = DiseaseResult(
         disease: result.label,
         language: 'en',
-        instruction: 'Treatment data is currently unavailable. Please consult a local agricultural expert.\nعلاج کی معلومات دستیاب نہیں۔ مقامی زرعی ماہر سے مشورہ کریں۔',
+        instruction:
+            'Treatment data is currently unavailable. Please consult a local agricultural expert.',
         dosagePerAcre: 'N/A',
         recommendations: [],
       );
@@ -429,16 +582,38 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id ?? '';
-      if (userId.isNotEmpty) {
-        await _apiService.saveScanResult(
-          userId: userId,
-          plantName: result.label.toDisplayCrop(),
-          diseaseResult: result.label,
-          confidenceScore: result.refinedConfidence,
+
+      // 1. Save to Local DB (Priority - for Stats & Offline View)
+      try {
+        await _dbService.saveScan(
+          diseaseName: result.label,
+          confidence: result.refinedConfidence,
+          causalFactor: result.answers.isNotEmpty
+              ? "Refined via ${result.answers.where((a) => a).length} positive symptoms"
+              : "Direct Image Analysis",
+          imagePath: imagePath,
+          lat: lat,
+          lng: lng,
         );
+      } catch (e) {
+        debugPrint('Local history save error: $e');
+      }
+
+      // 2. Save to Remote Backend (Optional Background Sync)
+      if (userId.isNotEmpty) {
+        try {
+          await _apiService.saveScanResult(
+            userId: userId,
+            plantName: result.label.toDisplayCrop(),
+            diseaseResult: result.label,
+            confidenceScore: result.refinedConfidence,
+          );
+        } catch (e) {
+          debugPrint('Remote history save error (non-fatal): $e');
+        }
       }
     } catch (e) {
-      debugPrint('History save error (non-fatal): $e');
+      debugPrint('Persistence failure: $e');
     }
 
     if (!mounted) return;
@@ -457,7 +632,12 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         ),
       ),
     ).then((_) {
-      if (mounted) setState(() => _isProcessing = false);
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+          _isNavigationInProgress = false;
+        });
+      }
     });
   }
 
@@ -473,9 +653,17 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: Theme.of(context).cardTheme.elevation != 0 
-            ? [BoxShadow(color: Theme.of(context).cardTheme.shadowColor ?? Colors.black12, blurRadius: 12, offset: const Offset(0, 4))] 
-            : null,
+          boxShadow: Theme.of(context).cardTheme.elevation != 0
+              ? [
+                  BoxShadow(
+                    color:
+                        Theme.of(context).cardTheme.shadowColor ??
+                        Colors.black12,
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -483,7 +671,7 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.redAccent.withOpacity(0.1),
+                color: Colors.redAccent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -493,64 +681,74 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'Unable to Analyze Image',
               style: TextStyle(
-                color: Colors.white,
+                color:
+                    Theme.of(context).textTheme.titleLarge?.color ??
+                    Colors.black,
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0.3,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'ناقابلِ شناخت اسکین',
-              style: TextStyle(
-                color: Colors.white54,
-                fontSize: 14,
-              ),
-            ),
+            const SizedBox(height: 1),
             const SizedBox(height: 20),
-            if (e.confidence > 0 && e.confidence < ScanGuard.kConfidenceThreshold)
+            if (e.confidence > 0 &&
+                e.confidence < ScanGuard.kConfidenceThreshold)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.redAccent.withOpacity(0.08),
+                  color: Colors.redAccent.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.redAccent.withOpacity(0.25)),
+                  border: Border.all(
+                    color: Colors.redAccent.withValues(alpha: 0.25),
+                  ),
                 ),
                 child: Text(
-                  'Confidence: ${(e.confidence * 100).toStringAsFixed(1)}%  '  
+                  'Confidence: ${(e.confidence * 100).toStringAsFixed(1)}%  '
                   '(min ${(ScanGuard.kConfidenceThreshold * 100).toStringAsFixed(0)}% required)',
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: Colors.redAccent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF152213),
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF152213)
+                    : const Color(0xFFF1F8E9),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _tipRow(Icons.wb_sunny_outlined,
-                      'Ensure good natural lighting on the leaf.'),
+                  _tipRow(
+                    Icons.wb_sunny_outlined,
+                    'Ensure good natural lighting on the leaf.',
+                  ),
                   const SizedBox(height: 10),
-                  _tipRow(Icons.center_focus_strong_outlined,
-                      'Point camera at a single leaf, filling the frame.'),
+                  _tipRow(
+                    Icons.center_focus_strong_outlined,
+                    'Point camera at a single leaf, filling the frame.',
+                  ),
                   const SizedBox(height: 10),
-                  _tipRow(Icons.do_not_disturb_alt_outlined,
-                      'Avoid backgrounds, hands, or mixed objects.'),
+                  _tipRow(
+                    Icons.do_not_disturb_alt_outlined,
+                    'Avoid backgrounds, hands, or mixed objects.',
+                  ),
                   const SizedBox(height: 14),
                   const Divider(color: Color(0xFF1E3A1A)),
                   const SizedBox(height: 10),
-                  const Text(
-                    'براہ کرم یقینی بنائیں کہ ایک حقیقی، واضح اور روشن پتہ فریم میں ہو۔',
-                    textDirection: TextDirection.rtl,
-                    style: TextStyle(color: Colors.white60, fontSize: 13, height: 1.5),
-                  ),
+                  const SizedBox(height: 1),
                 ],
               ),
             ),
@@ -560,14 +758,15 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
               height: 50,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6CFB7B),
-                  foregroundColor: Colors.black,
+                  backgroundColor: Theme.of(context).primaryColor,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
                 icon: const Icon(Icons.camera_alt_outlined, size: 20),
                 label: const Text(
-                  'Try Again  •  دوبارہ کوشش کریں',
+                  'Try Again',
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
                 ),
                 onPressed: () => Navigator.pop(ctx),
@@ -580,16 +779,24 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   }
 
   Widget _tipRow(IconData icon, String text) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: const Color(0xFF6CFB7B), size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(text,
-                style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, color: Theme.of(context).primaryColor, size: 18),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.color?.withValues(alpha: 0.8),
+            fontSize: 13,
+            height: 1.4,
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 
   void _showConnectionErrorDialog() {
     showDialog(
@@ -600,28 +807,40 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
         title: Row(
           children: const [
             Icon(Icons.wifi_off_rounded, color: Colors.redAccent),
-            SizedBox(width: 10),
-            Expanded(child: Text('Connection Error')),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Flexible(child: Text('Please verify your network status to sync crop data.')),
-            SizedBox(height: 15),
+            SizedBox(width: 12),
             Flexible(
               child: Text(
-                'سرور سے رابطہ نہیں ہو سکا۔ براہ کرم یقینی بنائیں کہ آپ کا نیٹ ورک آن ہے۔',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                'Connection Error',
+                style: TextStyle(fontWeight: FontWeight.bold),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
+        content: SingleChildScrollView(
+          child: ListBody(
+            children: [
+              Text(
+                'Please verify your network status to sync crop data.',
+                style: TextStyle(fontSize: 15),
+              ),
+              Text(
+                'The server could not be reached. Please check your internet connection.',
+                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              ),
+            ],
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK / ٹھیک ہے', style: TextStyle(color: Color(0xFF2ECC71), fontWeight: FontWeight.w900)),
+            child: const Text(
+              'OK',
+              style: TextStyle(
+                color: Color(0xFF2ECC71),
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ],
       ),
@@ -631,8 +850,10 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   void _showComingSoon(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$feature — Feature Coming Soon\n$feature — جلد آ رہا ہے',
-          style: const TextStyle(fontWeight: FontWeight.w900)),
+        content: Text(
+          '$feature — Feature Coming Soon',
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
         backgroundColor: const Color(0xFF2ECC71),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
@@ -643,10 +864,31 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    if (!_isCameraReady) {
+      // Show a premium loading screen while the camera is preparing
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              CircularProgressIndicator(color: Color(0xFF6CFB7B)),
+              SizedBox(height: 16),
+              Text(
+                'Initializing scanner...',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (_controller == null || !_controller!.value.isInitialized) {
       return const Scaffold(
         backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator(color: Color(0xFF6CFB7B))),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFF6CFB7B)),
+        ),
       );
     }
 
@@ -657,49 +899,209 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
       body: Stack(
         fit: StackFit.expand,
         children: [
-          CameraPreview(_controller!),
+          RepaintBoundary(child: CameraPreview(_controller!)),
 
-          // Animated Scanning Frame and Sweeping Line
-          IgnorePointer(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final frameW = constraints.maxWidth * 0.7;
-                final frameH = frameW * 1.2;
-                return Center(
-                  child: Column(
+          // Premium HUD Overlay (Top & Corners)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              height: 200,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.7),
+                    Colors.black.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.2),
+                            blurRadius: 10,
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Field Scanner',
+                                  style: GoogleFonts.playfairDisplay(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AnimatedBuilder(
+                                      animation: _shutterPulseController,
+                                      builder: (context, child) {
+                                        return Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF6CFB7B)
+                                                .withValues(
+                                                  alpha:
+                                                      0.4 +
+                                                      (0.6 *
+                                                          _shutterPulseController
+                                                              .value),
+                                                ),
+                                            shape: BoxShape.circle,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: const Color(0xFF6CFB7B)
+                                                    .withValues(
+                                                      alpha:
+                                                          0.5 *
+                                                          _shutterPulseController
+                                                              .value,
+                                                    ),
+                                                blurRadius: 8,
+                                                spreadRadius: 2,
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'SYSTEM READY',
+                                      style: GoogleFonts.rajdhani(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 2.0,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Central Scanning UI
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: MediaQuery.of(context).size.width * 0.75,
+                  height: MediaQuery.of(context).size.width * 0.9,
+                  child: Stack(
                     children: [
-                      const SizedBox(height: 60),
-                      const Text(
-                        'Scanner',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.2,
+                      // HUD Status Labels at corners
+                      Positioned(
+                        top: -20,
+                        left: 0,
+                        child: Text(
+                          'AF-C / LEAF',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      const Spacer(),
-                      SizedBox(
-                        width: frameW,
-                        height: frameH,
-                        child: AnimatedBuilder(
-                          animation: Listenable.merge([_scanLineController, _cornersController]),
-                          builder: (context, child) {
-                            return CustomPaint(
-                              painter: _ScannerFramePainter(
-                                scanLineProgress: disableAnimations ? 0.5 : _scanLineAnimation.value,
-                                cornersProgress: disableAnimations ? 1.0 : _cornersAnimation.value,
-                                color: const Color(0xFF6CFB7B),
-                              ),
-                            );
-                          },
+                      Positioned(
+                        top: -20,
+                        right: 0,
+                        child: Text(
+                          'ISO AUTO',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      const Spacer(flex: 2),
+                      Positioned(
+                        bottom: -20,
+                        left: 0,
+                        child: Text(
+                          'RICE_MODEL_V2.4',
+                          style: GoogleFonts.rajdhani(
+                            color: const Color(
+                              0xFF6CFB7B,
+                            ).withValues(alpha: 0.5),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+
+                      AnimatedBuilder(
+                        animation: Listenable.merge([
+                          _scanLineController,
+                          _cornersController,
+                        ]),
+                        builder: (context, child) {
+                          return CustomPaint(
+                            painter: _ScannerFramePainter(
+                              scanLineProgress: disableAnimations
+                                  ? 0.5
+                                  : _scanLineAnimation.value,
+                              cornersProgress: disableAnimations
+                                  ? 1.0
+                                  : _cornersAnimation.value,
+                              color: const Color(0xFF6CFB7B),
+                            ),
+                            size: Size.infinite,
+                          );
+                        },
+                      ),
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
           ),
 
@@ -708,41 +1110,63 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
             animation: _flashAnimation,
             builder: (context, child) {
               return Container(
-                color: Colors.white.withOpacity(disableAnimations ? 0.0 : _flashAnimation.value),
+                color: Colors.white.withValues(
+                  alpha: disableAnimations ? 0.0 : _flashAnimation.value,
+                ),
               );
             },
           ),
 
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: _buildBottomBar(),
-          ),
+          Align(alignment: Alignment.bottomCenter, child: _buildBottomBar()),
 
           if (_isProcessing)
             Container(
-              color: Colors.black54,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 4. Loading state: rotating leaf icon
-                    AnimatedBuilder(
-                      animation: _leafRotationController,
-                      builder: (context, child) {
-                        return Transform.rotate(
-                          angle: disableAnimations ? 0.0 : _leafRotationController.value * 2 * 3.14159,
-                          child: child,
-                        );
-                      },
-                      child: const Icon(Icons.eco, color: Color(0xFF6CFB7B), size: 48),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Analyzing leaf...\nپتے کا تجزیہ ہو رہا ہے...',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14, fontWeight: FontWeight.w500),
-                    ),
-                  ],
+              color: Colors.black87,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedBuilder(
+                        animation: _leafRotationController,
+                        builder: (context, child) {
+                          return Transform.rotate(
+                            angle: disableAnimations
+                                ? 0.0
+                                : _leafRotationController.value * 2 * 3.14159,
+                            child: child,
+                          );
+                        },
+                        child: const Icon(
+                          Icons.eco,
+                          color: Color(0xFF6CFB7B),
+                          size: 48,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'PRECISION ANALYSIS IN PROGRESS',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.rajdhani(
+                          color: const Color(0xFF6CFB7B),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 2.0,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Decoding leaf pathology patterns...',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                          color: Colors.white70,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -752,99 +1176,126 @@ class _ScannerScreenState extends State<ScannerScreen> with TickerProviderStateM
   }
 
   Widget _buildBottomBar() {
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
-
     return SafeArea(
       top: false,
       child: Container(
-        height: 100,
-        margin: const EdgeInsets.only(bottom: 12, left: 20, right: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A).withOpacity(0.9),
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.pop(context),
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.home_outlined, color: Colors.white60, size: 28),
-              ),
-            ),
-
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _pickFromGallery,
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.grid_view_outlined, color: Colors.white60, size: 28),
-              ),
-            ),
-
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _isProcessing ? null : _captureAndAnalyze,
-              child: Container(
-                height: 70,
-                width: 70,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF6CFB7B), Color(0xFF2ECC71)],
+        height: 90,
+        margin: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(45),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(45),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 20,
+                    spreadRadius: 5,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x442ECC71),
-                      blurRadius: 12,
-                      offset: Offset(0, 3),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildNavIcon(
+                    Icons.home_filled,
+                    () => Navigator.pop(context),
+                  ),
+                  _buildNavIcon(Icons.collections_rounded, _pickFromGallery),
+
+                  // Capture Button
+                  GestureDetector(
+                    onTap: _isProcessing ? null : _captureAndAnalyze,
+                    child: AnimatedBuilder(
+                      animation: _shutterPulseController,
+                      builder: (context, child) {
+                        return Container(
+                          width: 74,
+                          height: 74,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF6CFB7B).withValues(
+                                alpha:
+                                    0.3 * (1 - _shutterPulseController.value),
+                              ),
+                              width: 3 * _shutterPulseController.value,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF2E7D32), Color(0xFF6CFB7B)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF6CFB7B,
+                                  ).withValues(alpha: 0.4),
+                                  blurRadius: 15,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                            child: _isProcessing
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_rounded,
+                                    color: Colors.white,
+                                    size: 32,
+                                  ),
+                          ),
+                        );
+                      },
                     ),
-                  ],
-                ),
-                child: _isProcessing
-                    ? AnimatedBuilder(
-                        animation: _leafRotationController,
-                        builder: (context, child) {
-                          return Transform.rotate(
-                            angle: disableAnimations ? 0.0 : _leafRotationController.value * 2 * 3.14159,
-                            child: child,
-                          );
-                        },
-                        child: const Icon(Icons.eco, color: Colors.black, size: 30),
-                      )
-                    : const Icon(Icons.add_a_photo, color: Colors.black, size: 30),
-              ),
-            ),
+                  ),
 
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryScreen())),
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.history, color: Colors.white60, size: 28),
+                  _buildNavIcon(
+                    Icons.history_edu_rounded,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                    ),
+                  ),
+                  _buildNavIcon(
+                    Icons.account_circle_rounded,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ProfileScreen()),
+                    ),
+                  ),
+                ],
               ),
             ),
-
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen())),
-              child: const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Icon(Icons.person_outline, color: Colors.white60, size: 28),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildNavIcon(IconData icon, VoidCallback onTap) {
+    return IconButton(
+      icon: Icon(icon, color: Colors.white.withValues(alpha: 0.8), size: 28),
+      onPressed: onTap,
     );
   }
 }
@@ -871,44 +1322,110 @@ class _ScannerFramePainter extends CustomPainter {
     final double pathGap = 0; // Padding from edge
 
     // Top Left
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap + cornerLen, pathGap), paint);
-    canvas.drawLine(Offset(pathGap, pathGap), Offset(pathGap, pathGap + cornerLen), paint);
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap + cornerLen, pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap, pathGap + cornerLen),
+      paint,
+    );
 
     // Top Right
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap - cornerLen, pathGap), paint);
-    canvas.drawLine(Offset(size.width - pathGap, pathGap), Offset(size.width - pathGap, pathGap + cornerLen), paint);
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap - cornerLen, pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap, pathGap + cornerLen),
+      paint,
+    );
 
     // Bottom Left
-    canvas.drawLine(Offset(pathGap, size.height - pathGap), Offset(pathGap + cornerLen, size.height - pathGap), paint);
-    canvas.drawLine(Offset(pathGap, size.height - pathGap), Offset(pathGap, size.height - pathGap - cornerLen), paint);
+    canvas.drawLine(
+      Offset(pathGap, size.height - pathGap),
+      Offset(pathGap + cornerLen, size.height - pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, size.height - pathGap),
+      Offset(pathGap, size.height - pathGap - cornerLen),
+      paint,
+    );
 
     // Bottom Right
-    canvas.drawLine(Offset(size.width - pathGap, size.height - pathGap), Offset(size.width - pathGap - cornerLen, size.height - pathGap), paint);
-    canvas.drawLine(Offset(size.width - pathGap, size.height - pathGap), Offset(size.width - pathGap, size.height - pathGap - cornerLen), paint);
+    canvas.drawLine(
+      Offset(size.width - pathGap, size.height - pathGap),
+      Offset(size.width - pathGap - cornerLen, size.height - pathGap),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, size.height - pathGap),
+      Offset(size.width - pathGap, size.height - pathGap - cornerLen),
+      paint,
+    );
 
-    // Horizontal Scanning Line
-    final linePaint = Paint()
-      ..color = color.withOpacity(0.8)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.fill;
-    
+    // Horizontal Scanning Beam
     final double y = size.height * scanLineProgress;
-    canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
 
-    // Sweep Glow Effect
-    final glowPaint = Paint()
+    final beamPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [color.withOpacity(0.0), color.withOpacity(0.3), color.withOpacity(0.0)],
-      ).createShader(Rect.fromLTWH(0, y - 20, size.width, 40));
-    
-    canvas.drawRect(Rect.fromLTWH(0, y - 20, size.width, 40), glowPaint);
+        colors: [
+          color.withValues(alpha: 0.0),
+          color.withValues(alpha: 0.4),
+          color,
+          color.withValues(alpha: 0.4),
+          color.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.4, 0.5, 0.6, 1.0],
+      ).createShader(Rect.fromLTWH(0, y - 25, size.width, 50));
+
+    canvas.drawRect(Rect.fromLTWH(0, y - 25, size.width, 50), beamPaint);
+
+    // Sharp center line
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.8)
+      ..strokeWidth = 1.5;
+    canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
+
+    // Glowing Corners Effect
+    final glowPaint = Paint()
+      ..color = color.withValues(alpha: 0.3)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+
+    // (We reuse corner logic for glow)
+    final double gLen = cornerLen + 4;
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap + gLen, pathGap),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(pathGap, pathGap),
+      Offset(pathGap, pathGap + gLen),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap - gLen, pathGap),
+      glowPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width - pathGap, pathGap),
+      Offset(size.width - pathGap, pathGap + gLen),
+      glowPaint,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _ScannerFramePainter oldDelegate) {
-    return oldDelegate.scanLineProgress != scanLineProgress || oldDelegate.cornersProgress != cornersProgress;
+    return oldDelegate.scanLineProgress != scanLineProgress ||
+        oldDelegate.cornersProgress != cornersProgress;
   }
 }
-

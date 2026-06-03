@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 extension StringFormatting on String {
   /// Cleans technical disease labels for professional UI display.
   /// Handles CamelCase Rice Fusion labels like "BacterialLeafBlight" → "Bacterial Leaf Blight".
@@ -14,10 +12,13 @@ extension StringFormatting on String {
     // Also handle underscores/triple-underscores as fallback
     cleaned = cleaned.replaceAll('___', ' ').replaceAll('_', ' ');
     cleaned = cleaned.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return cleaned.split(' ').map((word) {
-      if (word.isEmpty) return word;
-      return word[0].toUpperCase() + word.substring(1).toLowerCase();
-    }).join(' ');
+    return cleaned
+        .split(' ')
+        .map((word) {
+          if (word.isEmpty) return word;
+          return word[0].toUpperCase() + word.substring(1).toLowerCase();
+        })
+        .join(' ');
   }
 
   /// Dynamically maps disease classes to their respective crops.

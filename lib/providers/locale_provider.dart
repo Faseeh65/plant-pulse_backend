@@ -8,16 +8,15 @@ class LocaleProvider extends ChangeNotifier {
 
   Future<void> loadSaved() async {
     final prefs = await SharedPreferences.getInstance();
-    final code = prefs.getString('locale') ?? 'en';
-    _locale = Locale(code);
+    final langCode = prefs.getString('languageCode') ?? 'en';
+    _locale = Locale(langCode);
     notifyListeners();
   }
 
   Future<void> setLocale(Locale locale) async {
-    if (_locale == locale) return;
-    _locale = locale;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('locale', locale.languageCode);
+    await prefs.setString('languageCode', locale.languageCode);
+    _locale = locale;
     notifyListeners();
   }
 }

@@ -23,10 +23,7 @@ class HomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Spacer(),
-              Image.asset(
-                AppAssets.logo,
-                width: 220,
-              ),
+              Image.asset(AppAssets.logo, width: 220),
               const SizedBox(height: 48),
               const LanguageToggle(),
               const SizedBox(height: 64),

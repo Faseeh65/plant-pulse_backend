@@ -14,8 +14,7 @@ class ScanScreen extends StatefulWidget {
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen>
-    with TickerProviderStateMixin {
+class _ScanScreenState extends State<ScanScreen> with TickerProviderStateMixin {
   // ── Camera ──────────────────────────────────────────────────────────────
   List<CameraDescription> _cameras = [];
   CameraController? _controller;
@@ -48,9 +47,10 @@ class _ScanScreenState extends State<ScanScreen>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-    _flashAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _flashController, curve: Curves.easeOut),
-    );
+    _flashAnim = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _flashController, curve: Curves.easeOut));
 
     _initCamera();
   }
@@ -108,7 +108,7 @@ class _ScanScreenState extends State<ScanScreen>
   Future<void> _uploadImage(XFile image) async {
     // TODO(Phase 3): Send image to FastAPI /predict
     // Example:
-    //   final uri = Uri.parse('http://<host>:8000/predict');
+    //   final uri = ApiConfig.predictUri();
     //   final request = http.MultipartRequest('POST', uri)
     //     ..files.add(await http.MultipartFile.fromPath('file', image.path));
     //   final response = await request.send();
@@ -127,9 +127,7 @@ class _ScanScreenState extends State<ScanScreen>
         fit: StackFit.expand,
         children: [
           // 1. Camera preview (or loading state)
-          _cameraReady
-              ? _buildCameraPreview()
-              : const _CameraLoadingView(),
+          _cameraReady ? _buildCameraPreview() : const _CameraLoadingView(),
 
           // 2. Scanning frame overlay
           _buildScanOverlay(),
@@ -274,8 +272,14 @@ class _ScanFramePainter extends CustomPainter {
     _drawCorners(canvas, left, top, right, bottom, cornerPaint);
   }
 
-  void _drawCorners(Canvas canvas, double l, double t, double r, double b,
-      Paint paint) {
+  void _drawCorners(
+    Canvas canvas,
+    double l,
+    double t,
+    double r,
+    double b,
+    Paint paint,
+  ) {
     final s = cornerSize;
     final cr = cornerRadius;
 
@@ -284,8 +288,11 @@ class _ScanFramePainter extends CustomPainter {
       Path()
         ..moveTo(l, t + s)
         ..lineTo(l, t + cr)
-        ..arcToPoint(Offset(l + cr, t),
-            radius: Radius.circular(cr), clockwise: true)
+        ..arcToPoint(
+          Offset(l + cr, t),
+          radius: Radius.circular(cr),
+          clockwise: true,
+        )
         ..lineTo(l + s, t),
       paint,
     );
@@ -295,8 +302,11 @@ class _ScanFramePainter extends CustomPainter {
       Path()
         ..moveTo(r - s, t)
         ..lineTo(r - cr, t)
-        ..arcToPoint(Offset(r, t + cr),
-            radius: Radius.circular(cr), clockwise: false)
+        ..arcToPoint(
+          Offset(r, t + cr),
+          radius: Radius.circular(cr),
+          clockwise: false,
+        )
         ..lineTo(r, t + s),
       paint,
     );
@@ -306,8 +316,11 @@ class _ScanFramePainter extends CustomPainter {
       Path()
         ..moveTo(r, b - s)
         ..lineTo(r, b - cr)
-        ..arcToPoint(Offset(r - cr, b),
-            radius: Radius.circular(cr), clockwise: false)
+        ..arcToPoint(
+          Offset(r - cr, b),
+          radius: Radius.circular(cr),
+          clockwise: false,
+        )
         ..lineTo(r - s, b),
       paint,
     );
@@ -317,16 +330,18 @@ class _ScanFramePainter extends CustomPainter {
       Path()
         ..moveTo(l + s, b)
         ..lineTo(l + cr, b)
-        ..arcToPoint(Offset(l, b - cr),
-            radius: Radius.circular(cr), clockwise: false)
+        ..arcToPoint(
+          Offset(l, b - cr),
+          radius: Radius.circular(cr),
+          clockwise: false,
+        )
         ..lineTo(l, b - s),
       paint,
     );
   }
 
   @override
-  bool shouldRepaint(_ScanFramePainter old) =>
-      old.glowOpacity != glowOpacity;
+  bool shouldRepaint(_ScanFramePainter old) => old.glowOpacity != glowOpacity;
 }
 
 // ── Shutter button widget ─────────────────────────────────────────────────────

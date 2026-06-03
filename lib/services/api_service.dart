@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import '../config/api_config.dart';
 import '../models/disease_result.dart';
+import '../models/crop_summary.dart';
 
 class ApiService {
-  // Use public IPv4 for global accessibility (Delivery Mode)
-  static const String baseUrl = "https://plant-pulsebackend-production.up.railway.app";
+  static const String baseUrl = ApiConfig.baseUrl;
   bool _hasLoggedSuccess = false;
 
   /// Singleton pattern
@@ -16,8 +17,9 @@ class ApiService {
   /// Verifies connectivity to the FastAPI server
   Future<bool> checkHealth() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/health'))
-          .timeout(const Duration(seconds: 3));
+      final response = await http
+          .get(ApiConfig.healthUri())
+          .timeout(const Duration(seconds: 15));
       return response.statusCode == 200;
     } catch (e) {
       debugPrint('FastAPI Health Check Failed: $e');
@@ -26,30 +28,43 @@ class ApiService {
   }
 
   /// Fetches structured diagnosis data from FastAPI backend
-  Future<DiseaseResult> fetchDiagnosisDetails(String diseaseId, {double acres = 1.0, String lang = 'en'}) async {
+  Future<DiseaseResult> fetchDiagnosisDetails(
+    String diseaseId, {
+    double acres = 1.0,
+    String lang = 'en',
+  }) async {
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/treatment/$diseaseId?acres=$acres'),
-        headers: {
-          'Content-Type': 'application/json',
-          'lang': lang,
-        },
-      ).timeout(const Duration(seconds: 8));
+      http.Response? response;
+      for (int i = 0; i < 2; i++) {
+        try {
+          response = await http
+              .get(
+                ApiConfig.treatmentUri(diseaseId, acres: acres),
+                headers: {'Content-Type': 'application/json', 'lang': lang},
+              )
+              .timeout(const Duration(seconds: 30));
+          break; // success
+        } catch (e) {
+          if (i == 1) rethrow;
+          await Future.delayed(const Duration(seconds: 1));
+        }
+      }
 
-      if (response.statusCode == 200) {
+      if (response != null && response.statusCode == 200) {
         if (!_hasLoggedSuccess) {
           _hasLoggedSuccess = true;
-          debugPrint('✅ Successfully connected to FastAPI at $baseUrl');
+          debugPrint('Successfully connected to FastAPI at $baseUrl');
         }
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
         return DiseaseResult.fromJson(decoded);
       } else {
-        debugPrint('API Error: ${response.statusCode} - ${response.body}');
-        throw Exception('API_ERROR_${response.statusCode}');
+        debugPrint('API Error: ${response?.statusCode} - ${response?.body}');
+        throw Exception('API_ERROR_${response?.statusCode ?? 500}');
       }
     } catch (e) {
       debugPrint('FastAPI communication error: $e');
-      if (e.toString().contains('Timeout') || e.toString().contains('SocketException')) {
+      if (e.toString().contains('Timeout') ||
+          e.toString().contains('SocketException')) {
         throw Exception('CONNECTION_FAILED');
       }
       rethrow;
@@ -65,18 +80,29 @@ class ApiService {
   }) async {
     if (userId.isEmpty) return false;
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/history/save'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id':          userId,
-          'crop_name':        plantName,
-          'disease_result':   diseaseResult,
-          'confidence_score': confidenceScore,
-        }),
-      ).timeout(const Duration(seconds: 10));
+      http.Response? response;
+      for (int i = 0; i < 2; i++) {
+        try {
+          response = await http
+              .post(
+                ApiConfig.uri('/${ApiConfig.historyEndpoint}/save'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'user_id': userId,
+                  'crop_name': plantName,
+                  'disease_result': diseaseResult,
+                  'confidence_score': confidenceScore,
+                }),
+              )
+              .timeout(const Duration(seconds: 30));
+          break;
+        } catch (e) {
+          if (i == 1) rethrow;
+          await Future.delayed(const Duration(seconds: 1));
+        }
+      }
 
-      return response.statusCode == 200;
+      return response != null && response.statusCode == 200;
     } catch (e) {
       debugPrint('saveScanResult failed: $e');
       return false;
@@ -85,11 +111,12 @@ class ApiService {
 
   Future<List<dynamic>> getHistory(String userId) async {
     if (userId.isEmpty) return [];
-    final uri = Uri.parse('$baseUrl/history/$userId');
+    final uri = ApiConfig.historyUri(userId);
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final decoded =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         return decoded['scans'] ?? [];
       }
       return [];
@@ -99,33 +126,44 @@ class ApiService {
     }
   }
 
-
   /// Fetches aggregated crop statistics for the authenticated user.
   Future<CropSummary> fetchCropSummary(String userId) async {
     if (userId.isEmpty) {
       return const CropSummary(
-        totalScans: 0, healthyCount: 0, diseasedCount: 0,
-        healthyPct: 0.0, diseasedPct: 0.0, topDiseases: [],
+        totalScans: 0,
+        healthyCount: 0,
+        diseasedCount: 0,
+        healthyPct: 0.0,
+        diseasedPct: 0.0,
+        topDiseases: [],
       );
     }
 
-    final uri = Uri.parse('$baseUrl/stats') 
-        .replace(queryParameters: {'user_id': userId});
+    final uri = ApiConfig.statsUri(userId);
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 12));
       if (response.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final decoded =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         return CropSummary.fromJson(decoded);
       }
       return const CropSummary(
-        totalScans: 0, healthyCount: 0, diseasedCount: 0,
-        healthyPct: 0.0, diseasedPct: 0.0, topDiseases: [],
+        totalScans: 0,
+        healthyCount: 0,
+        diseasedCount: 0,
+        healthyPct: 0.0,
+        diseasedPct: 0.0,
+        topDiseases: [],
       );
     } catch (e) {
       debugPrint('fetchCropSummary failed: $e');
       return const CropSummary(
-        totalScans: 0, healthyCount: 0, diseasedCount: 0,
-        healthyPct: 0.0, diseasedPct: 0.0, topDiseases: [],
+        totalScans: 0,
+        healthyCount: 0,
+        diseasedCount: 0,
+        healthyPct: 0.0,
+        diseasedPct: 0.0,
+        topDiseases: [],
       );
     }
   }
@@ -134,14 +172,16 @@ class ApiService {
   Future<List<SprayReminder>> fetchActiveReminders(String userId) async {
     if (userId.isEmpty) return [];
 
-    final uri = Uri.parse('$baseUrl/reminders') 
-        .replace(queryParameters: {'user_id': userId});
+    final uri = ApiConfig.remindersUri(userId: userId);
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final decoded =
+            jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final list = (decoded['reminders'] as List?) ?? [];
-        return list.map((e) => SprayReminder.fromJson(e as Map<String, dynamic>)).toList();
+        return list
+            .map((e) => SprayReminder.fromJson(e as Map<String, dynamic>))
+            .toList();
       }
       return [];
     } catch (e) {
@@ -160,17 +200,19 @@ class ApiService {
   }) async {
     if (userId.isEmpty) return null;
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/reminders'), 
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id':        userId,
-          'plant_name':     plantName,
-          'disease_name':   diseaseName,
-          'treatment_type': treatmentType,
-          'scheduled_time': scheduledTime.toUtc().toIso8601String(),
-        }),
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .post(
+            ApiConfig.remindersUri(),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'user_id': userId,
+              'plant_name': plantName,
+              'disease_name': diseaseName,
+              'treatment_type': treatmentType,
+              'scheduled_time': scheduledTime.toUtc().toIso8601String(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
@@ -187,10 +229,15 @@ class ApiService {
   Future<bool> markReminderComplete(String reminderId, String userId) async {
     if (userId.isEmpty) return false;
     try {
-      final response = await http.patch(
-        Uri.parse('$baseUrl/reminders/$reminderId/complete')
-            .replace(queryParameters: {'user_id': userId}),
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .patch(
+            ApiConfig.remindersUri(
+              reminderId: reminderId,
+              action: 'complete',
+              userId: userId,
+            ),
+          )
+          .timeout(const Duration(seconds: 10));
       return response.statusCode == 200;
     } catch (e) {
       debugPrint('markReminderComplete failed: $e');
@@ -200,11 +247,12 @@ class ApiService {
 
   Future<Map<String, dynamic>?> fetchUserProfile(String userId) async {
     if (userId.isEmpty) return null;
-    final uri = Uri.parse('$baseUrl/profile/$userId');
+    final uri = ApiConfig.profileUri(userId);
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
-        return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        return jsonDecode(utf8.decode(response.bodyBytes))
+            as Map<String, dynamic>;
       }
       return null;
     } catch (e) {
@@ -221,16 +269,18 @@ class ApiService {
   }) async {
     if (userId.isEmpty) return false;
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/profile/sync'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id':   userId,
-          'full_name': fullName ?? '',
-          'phone':     phone ?? '',
-          'location':  location ?? '',
-        }),
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .post(
+            ApiConfig.profileSyncUri(),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'user_id': userId,
+              'full_name': fullName ?? '',
+              'phone': phone ?? '',
+              'location': location ?? '',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
       return response.statusCode == 200;
     } catch (e) {
       debugPrint('updateUserProfile failed: $e');
@@ -257,60 +307,13 @@ class SprayReminder {
   });
 
   factory SprayReminder.fromJson(Map<String, dynamic> j) => SprayReminder(
-        id:            j['id'] as String,
-        plantName:     j['plant_name'] as String? ?? '',
-        diseaseName:   j['disease_name'] as String? ?? '',
-        treatmentType: j['treatment_type'] as String? ?? '',
-        scheduledTime: DateTime.parse(j['scheduled_time'] as String),
-        isCompleted:   j['is_completed'] as bool? ?? false,
-      );
+    id: j['id'] as String,
+    plantName: j['plant_name'] as String? ?? '',
+    diseaseName: j['disease_name'] as String? ?? '',
+    treatmentType: j['treatment_type'] as String? ?? '',
+    scheduledTime: DateTime.parse(j['scheduled_time'] as String),
+    isCompleted: j['is_completed'] as bool? ?? false,
+  );
 
   int get notifId => id.hashCode.abs() % 2147483647;
-}
-
-class TopDisease {
-  final String disease;
-  final int count;
-  final double percentage;
-
-  const TopDisease({
-    required this.disease,
-    required this.count,
-    required this.percentage,
-  });
-
-  factory TopDisease.fromJson(Map<String, dynamic> j) => TopDisease(
-        disease:    j['disease'] as String? ?? 'Unknown',
-        count:      (j['count'] as num?)?.toInt() ?? 0,
-        percentage: (j['percentage'] as num?)?.toDouble() ?? 0.0,
-      );
-}
-
-class CropSummary {
-  final int totalScans;
-  final int healthyCount;
-  final int diseasedCount;
-  final double healthyPct;
-  final double diseasedPct;
-  final List<TopDisease> topDiseases;
-
-  const CropSummary({
-    required this.totalScans,
-    required this.healthyCount,
-    required this.diseasedCount,
-    required this.healthyPct,
-    required this.diseasedPct,
-    required this.topDiseases,
-  });
-
-  factory CropSummary.fromJson(Map<String, dynamic> j) => CropSummary(
-        totalScans:    (j['total_scans']    as num?)?.toInt() ?? 0,
-        healthyCount:  (j['healthy_count']  as num?)?.toInt() ?? 0,
-        diseasedCount: (j['diseased_count'] as num?)?.toInt() ?? 0,
-        healthyPct:    (j['healthy_pct']    as num?)?.toDouble() ?? 0.0,
-        diseasedPct:   (j['diseased_pct']   as num?)?.toDouble() ?? 0.0,
-        topDiseases:   ((j['top_diseases'] as List?) ?? [])
-            .map((e) => TopDisease.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      );
 }

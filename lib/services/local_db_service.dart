@@ -18,7 +18,7 @@ class LocalDbService {
     final String path = join(await getDatabasesPath(), 'plant_pulse.db');
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE scans(
@@ -29,16 +29,28 @@ class LocalDbService {
             image_path TEXT,
             image_url TEXT,
             is_synced INTEGER DEFAULT 0,
+            lat REAL,
+            lng REAL,
             created_at TEXT
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE scans ADD COLUMN lat REAL');
+          await db.execute('ALTER TABLE scans ADD COLUMN lng REAL');
+        }
       },
     );
   }
 
   Future<void> insertScan(Map<String, dynamic> scan) async {
     final db = await database;
-    await db.insert('scans', scan, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'scans',
+      scan,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<List<Map<String, dynamic>>> getUnsyncedScans() async {
@@ -67,18 +79,30 @@ class LocalDbService {
     final weekAgo = now.subtract(const Duration(days: 7)).toIso8601String();
 
     final countResult = await db.rawQuery(
-      'SELECT COUNT(*) as total FROM scans WHERE created_at >= ?', 
-      [weekAgo]
+      'SELECT COUNT(*) as total FROM scans WHERE created_at >= ?',
+      [weekAgo],
     );
 
     final commonResult = await db.rawQuery(
       'SELECT disease_name, COUNT(disease_name) as freq FROM scans WHERE created_at >= ? GROUP BY disease_name ORDER BY freq DESC LIMIT 1',
-      [weekAgo]
+      [weekAgo],
     );
 
     return {
       'count': countResult.first['total'] as int,
-      'most_common': commonResult.isNotEmpty ? commonResult.first['disease_name'] as String : 'None',
+      'most_common': commonResult.isNotEmpty
+          ? commonResult.first['disease_name'] as String
+          : 'None',
     };
+  }
+
+  Future<void> deleteScan(String id) async {
+    final db = await database;
+    await db.delete('scans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> deleteAllScans() async {
+    final db = await database;
+    await db.delete('scans');
   }
 }

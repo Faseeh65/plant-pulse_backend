@@ -57,8 +57,8 @@ class CausalRule {
       treatmentEn: json['treatment_en'] ?? '',
       treatmentUr: json['treatment_ur'] ?? '',
       prevention: json['prevention'] ?? '',
-      questionsNeeded: json['severity_level'] != null &&
-          json['severity_level'] != 'None',
+      questionsNeeded:
+          json['severity_level'] != null && json['severity_level'] != 'None',
     );
   }
 

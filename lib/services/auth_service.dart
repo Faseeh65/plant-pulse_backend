@@ -16,7 +16,10 @@ class AuthService {
 
   // Login
   Future<AuthResponse> login(String email, String password) async {
-    return await _supabase.auth.signInWithPassword(email: email, password: password);
+    return await _supabase.auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
   }
 
   // Sign Out

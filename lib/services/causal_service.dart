@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/causal_logic.dart';
 
@@ -13,29 +14,33 @@ class CausalService {
   final List<DiagnosticQuestion> staticQuestions = [
     DiagnosticQuestion(
       englishText: "Has there been high humidity or rain recently?",
-      urduText: "کیا حال ہی میں زیادہ نمی یا بارش ہوئی ہے؟",
+      urduText: "",
       weight: 0.05,
     ),
     DiagnosticQuestion(
       englishText: "Are you watering directly on the leaves?",
-      urduText: "کیا آپ براہ راست پتوں پر پانی دے رہے ہیں؟",
+      urduText: "",
       weight: 0.03,
     ),
     DiagnosticQuestion(
       englishText: "Is your plant getting enough sunlight?",
-      urduText: "کیا آپ کے پودے کو کافی دھوپ مل رہی ہے؟",
+      urduText: "",
       weight: 0.02,
     ),
   ];
 
   Future<void> init() async {
     try {
-      final String jsonString = await rootBundle.loadString('assets/models/causal_rules.json');
+      final String jsonString = await rootBundle.loadString(
+        'assets/models/causal_rules.json',
+      );
       final Map<String, dynamic> jsonData = json.decode(jsonString);
-      
-      _rules = jsonData.map((key, value) => MapEntry(key, CausalRule.fromJson(value)));
+
+      _rules = jsonData.map(
+        (key, value) => MapEntry(key, CausalRule.fromJson(value)),
+      );
     } catch (e) {
-      print('Error loading causal rules: $e');
+      debugPrint('Error loading causal rules: $e');
     }
   }
 
@@ -71,7 +76,9 @@ class CausalService {
         // For these questions, 'Yes' to 1 and 2 is bad, 'No' to 3 is bad.
         // But the previous implementation just added weight.
         // Let's keep it simple: if answers indicate poor environment, flag it.
-        if (i == 0 || i == 1) flagged = true; // High rain/Humidity or wrong watering
+        if (i == 0 || i == 1) {
+          flagged = true; // High rain/Humidity or wrong watering
+        }
       }
     }
 

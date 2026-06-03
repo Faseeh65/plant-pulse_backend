@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../utils/app_assets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+import '../utils/app_assets.dart';
 import '../services/api_service.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -12,16 +12,16 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with TickerProviderStateMixin {
   late AnimationController _entranceController;
-  late Animation<double> _logoScaleAnimation;
-  late Animation<Offset> _appNameSlideAnimation;
-  late Animation<double> _appNameFadeAnimation;
-
   late AnimationController _breathingController;
-  late Animation<double> _breathingAnimation;
-
   late AnimationController _floatingController;
+
+  late Animation<double> _logoScaleAnimation;
+  late Animation<double> _breathingAnimation;
+  late Animation<double> _appNameFadeAnimation;
+  late Animation<Offset> _appNameSlideAnimation;
 
   String _status = 'Initializing...';
   bool _isError = false;
@@ -29,13 +29,13 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   @override
   void initState() {
     super.initState();
-    
+
     _entranceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000), // Total entrance duration
+      duration: const Duration(milliseconds: 2000),
     );
 
-    // 1. Logo entrance: scale from 0.0 to 1.0 with elastic curve over 1200ms (0 to 0.6)
+    // 1. Logo entrance: scale from 0.0 to 1.0 with elastic curve
     _logoScaleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _entranceController,
@@ -43,30 +43,28 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
       ),
     );
 
-    // 3. App name fade-in slides up from bottom over 800ms
+    // 2. App name fade-in slides up from bottom
     _appNameFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _entranceController,
         curve: const Interval(0.6, 1.0, curve: Curves.easeInOut),
       ),
     );
-    _appNameSlideAnimation = Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero).animate(
-      CurvedAnimation(
-        parent: _entranceController,
-        curve: const Interval(0.6, 1.0, curve: Curves.easeOutCubic),
-      ),
-    );
+    _appNameSlideAnimation =
+        Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: const Interval(0.6, 1.0, curve: Curves.easeOutCubic),
+          ),
+        );
 
-    // 2. Subtle breathing animation
+    // 3. Subtle breathing animation
     _breathingController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
     );
     _breathingAnimation = Tween<double>(begin: 1.0, end: 1.05).animate(
-      CurvedAnimation(
-        parent: _breathingController,
-        curve: Curves.easeInOut,
-      ),
+      CurvedAnimation(parent: _breathingController, curve: Curves.easeInOut),
     );
 
     _entranceController.forward().then((_) {
@@ -84,17 +82,19 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
   Future<void> _performStartupChecks() async {
     setState(() => _status = 'Checking Server Connectivity...');
-    
-    await Future.delayed(const Duration(seconds: 2));
+
+    // Minimum wait for animation/branding
+    await Future.delayed(const Duration(seconds: 3));
 
     final isHealthy = await ApiService().checkHealth();
 
     if (!isHealthy) {
       if (mounted) {
         setState(() {
-          _status = 'Backend Offline — Running in Demo Mode\nبیک اینڈ آف لائن — ڈیمو موڈ';
+          _status = 'Backend Offline — Running in Demo Mode';
           _isError = true;
         });
+        // Give user 2 seconds to see warning, then continue anyway
         await Future.delayed(const Duration(seconds: 2));
         if (!mounted) return;
         setState(() => _isError = false);
@@ -127,9 +127,11 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.of(context).disableAnimations;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -141,6 +143,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                 return CustomPaint(
                   painter: _ParticlesPainter(
                     progress: _floatingController.value,
+                    color: isDark
+                        ? const Color(0xFF6CFB7B).withValues(alpha: 0.05)
+                        : const Color(0xFF245C34).withValues(alpha: 0.05),
                   ),
                 );
               },
@@ -153,16 +158,18 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
               children: [
                 // Logo with entrance and breathing
                 AnimatedBuilder(
-                  animation: Listenable.merge([_entranceController, _breathingController]),
+                  animation: Listenable.merge([
+                    _entranceController,
+                    _breathingController,
+                  ]),
                   builder: (context, child) {
-                    double scale = disableAnimations ? 1.0 : _logoScaleAnimation.value;
+                    double scale = disableAnimations
+                        ? 1.0
+                        : _logoScaleAnimation.value;
                     if (_entranceController.isCompleted && !disableAnimations) {
                       scale = _breathingAnimation.value;
                     }
-                    return Transform.scale(
-                      scale: scale,
-                      child: child,
-                    );
+                    return Transform.scale(scale: scale, child: child);
                   },
                   child: Image.asset(
                     AppAssets.appIcon,
@@ -178,21 +185,34 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                   animation: _entranceController,
                   builder: (context, child) {
                     return SlideTransition(
-                      position: disableAnimations ? const AlwaysStoppedAnimation(Offset.zero) : _appNameSlideAnimation,
+                      position: disableAnimations
+                          ? const AlwaysStoppedAnimation(Offset.zero)
+                          : _appNameSlideAnimation,
                       child: FadeTransition(
-                        opacity: disableAnimations ? const AlwaysStoppedAnimation(1.0) : _appNameFadeAnimation,
+                        opacity: disableAnimations
+                            ? const AlwaysStoppedAnimation(1.0)
+                            : _appNameFadeAnimation,
                         child: child,
                       ),
                     );
                   },
                   child: Text(
                     'Plant Pulse',
-                    style: TextStyle(
-                      fontSize: 32,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 44,
                       fontWeight: FontWeight.w900,
-                      color: const Color(0xFF1B5E20),
-                      letterSpacing: 2.0,
-                      fontFamily: 'Poppins',
+                      color: isDark
+                          ? const Color(0xFF6CFB7B)
+                          : const Color(0xFF245C34),
+                      letterSpacing: -0.5,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -203,18 +223,22 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                   animation: _entranceController,
                   builder: (context, child) {
                     return FadeTransition(
-                      opacity: disableAnimations ? const AlwaysStoppedAnimation(1.0) : _appNameFadeAnimation,
+                      opacity: disableAnimations
+                          ? const AlwaysStoppedAnimation(1.0)
+                          : _appNameFadeAnimation,
                       child: child,
                     );
                   },
                   child: Text(
-                    _status,
+                    _status.toUpperCase(),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: GoogleFonts.orbitron(
                       color: _isError
                           ? Colors.redAccent
-                          : Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.7) ?? Colors.white70,
-                      fontSize: 16,
+                          : (isDark ? Colors.white70 : Colors.black54),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.5,
                     ),
                   ),
                 ),
@@ -223,7 +247,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                   const SizedBox(height: 24),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6CFB7B),
+                      backgroundColor: const Color(0xFF1B5E20),
                       foregroundColor: Colors.black,
                     ),
                     onPressed: _performStartupChecks,
@@ -241,16 +265,16 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
 class _ParticlesPainter extends CustomPainter {
   final double progress;
+  final Color color;
 
-  _ParticlesPainter({required this.progress});
+  _ParticlesPainter({required this.progress, required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF6CFB7B).withOpacity(0.1)
+      ..color = color
       ..style = PaintingStyle.fill;
 
-    // 5-6 small circles flowing upwards over time
     final particles = [
       _Particle(0.2, 0.8, 15, 1.2),
       _Particle(0.7, 0.6, 20, 0.8),
@@ -261,10 +285,9 @@ class _ParticlesPainter extends CustomPainter {
     ];
 
     for (var p in particles) {
-      // Calculate Y position based on progress and speed
       double yOffset = (progress * p.speed) % 1.0;
       double currentY = (p.startY - yOffset);
-      if (currentY < 0) currentY += 1.0; // wrap around
+      if (currentY < 0) currentY += 1.0;
 
       canvas.drawCircle(
         Offset(size.width * p.startX, size.height * currentY),
@@ -288,4 +311,3 @@ class _Particle {
 
   _Particle(this.startX, this.startY, this.radius, this.speed);
 }
-
