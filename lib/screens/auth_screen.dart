@@ -13,6 +13,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   bool _isLogin = true;
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -53,6 +54,10 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
   void dispose() {
     _buttonController.dispose();
     _headingController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -72,16 +77,20 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
     try {
       if (_isLogin) {
         await Supabase.instance.client.auth.signInWithPassword(
-          email: _emailController.text,
+          email: _emailController.text.trim(),
           password: _passwordController.text,
         );
       } else {
+        if (_nameController.text.trim().isEmpty) {
+          throw 'Please enter your name';
+        }
         if (_passwordController.text != _confirmPasswordController.text) {
           throw 'Passwords do not match';
         }
         await Supabase.instance.client.auth.signUp(
-          email: _emailController.text,
+          email: _emailController.text.trim(),
           password: _passwordController.text,
+          data: {'full_name': _nameController.text.trim()},
         );
         _showSnackBar(
           'Account created! Please check your email for verification.',
@@ -394,6 +403,14 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
           padding: const EdgeInsets.all(32.0),
           child: Column(
             children: [
+              if (!_isLogin && !_isResettingPassword) ...[
+                _buildModernField(
+                  _nameController,
+                  'Full Name',
+                  Icons.person_outline,
+                ),
+                const SizedBox(height: 20),
+              ],
               if (!_isResettingPassword)
                 _buildModernField(
                   _emailController,
