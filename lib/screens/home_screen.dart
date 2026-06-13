@@ -86,6 +86,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _refreshRecentScans() {
+    if (!mounted) return;
+    setState(() {
+      _recentScansFuture = _dbService.getUserScanHistory();
+    });
+  }
+
+  Future<void> _pushAndRefresh(String routeName) async {
+    await Navigator.pushNamed(context, routeName);
+    _refreshRecentScans();
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
@@ -295,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
             tint: const Color(0xFFEAF2DD),
             darkTint: const Color(0xFF18311D),
             isDark: isDark,
-            onTap: () => Navigator.pushNamed(context, '/scanner'),
+            onTap: () => _pushAndRefresh('/scanner'),
           ),
         ),
         const SizedBox(width: 18),
@@ -451,7 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(8),
             onTap: item.route == null
                 ? () => context.read<WeatherProvider>().refreshWeather()
-                : () => Navigator.pushNamed(context, item.route!),
+                : () => _pushAndRefresh(item.route!),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
@@ -541,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final risk = _riskLabel(disease);
 
     return InkWell(
-      onTap: () => Navigator.pushNamed(context, '/history'),
+      onTap: () => _pushAndRefresh('/history'),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
@@ -789,7 +801,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: route == null ? null : () => Navigator.pushNamed(context, route),
+        onTap: route == null ? null : () => _pushAndRefresh(route),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -815,7 +827,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Expanded(
       child: Center(
         child: GestureDetector(
-          onTap: () => Navigator.pushNamed(context, '/scanner'),
+          onTap: () => _pushAndRefresh('/scanner'),
           child: Container(
             width: 66,
             height: 66,
