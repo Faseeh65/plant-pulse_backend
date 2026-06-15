@@ -320,7 +320,16 @@ async def mark_reminder_complete(reminder_id: str, user_id: str):
 @app.get("/stats")
 async def get_stats(user_id: str):
     if not supabase:
-        return {"total_scans": 0, "healthy_count": 0, "diseased_count": 0}
+        return {
+            "total_scans": 0,
+            "healthy_count": 0,
+            "diseased_count": 0,
+            "non_crop_count": 0,
+            "healthy_pct": 0,
+            "diseased_pct": 0,
+            "non_crop_pct": 0,
+            "top_diseases": [],
+        }
     
     try:
         # Fetch all scans for this user
@@ -328,19 +337,53 @@ async def get_stats(user_id: str):
         scans = res.data or []
         
         total = len(scans)
-        healthy = len([s for s in scans if s['disease_result'].lower() == 'healthy'])
-        diseased = total - healthy
+
+        def normalized_label(scan):
+            raw = scan.get("disease_name") or scan.get("disease_result") or ""
+            return str(raw).strip()
+
+        def normalized_key(label):
+            return "".join(ch.lower() if ch.isalnum() else "_" for ch in label).strip("_")
+
+        def is_healthy(label):
+            key = normalized_key(label)
+            return key == "healthy" or key == "rice_healthy" or key.endswith("_healthy")
+
+        def is_non_crop(label):
+            key = normalized_key(label)
+            return key in {
+                "0_background",
+                "background",
+                "not_a_leaf",
+                "not_leaf",
+                "not_rice",
+                "not_rice_leaf",
+                "no_rice_leaf_detected",
+                "noriceleafdetected",
+                "unknown",
+                "unrecognized",
+                "other",
+            }
+
+        healthy = 0
+        diseased = 0
+        non_crop = 0
+        counts = {}
+
+        for scan in scans:
+            label = normalized_label(scan)
+            if is_healthy(label):
+                healthy += 1
+            elif is_non_crop(label):
+                non_crop += 1
+            else:
+                diseased += 1
+                counts[label] = counts.get(label, 0) + 1
         
         # Calculate percentages
         healthy_pct = (healthy / total * 100) if total > 0 else 0
         diseased_pct = (diseased / total * 100) if total > 0 else 0
-        
-        # Identify top diseases
-        counts = {}
-        for s in scans:
-            d = s['disease_result']
-            if d.lower() != 'healthy':
-                counts[d] = counts.get(d, 0) + 1
+        non_crop_pct = (non_crop / total * 100) if total > 0 else 0
         
         top_diseases = sorted(counts.items(), key=lambda x: x[1], reverse=True)[:3]
         
@@ -348,13 +391,31 @@ async def get_stats(user_id: str):
             "total_scans": total,
             "healthy_count": healthy,
             "diseased_count": diseased,
+            "non_crop_count": non_crop,
             "healthy_pct": round(healthy_pct, 1),
             "diseased_pct": round(diseased_pct, 1),
-            "top_diseases": [d[0] for d in top_diseases]
+            "non_crop_pct": round(non_crop_pct, 1),
+            "top_diseases": [
+                {
+                    "disease": disease,
+                    "count": count,
+                    "percentage": round((count / total * 100), 1) if total > 0 else 0,
+                }
+                for disease, count in top_diseases
+            ],
         }
     except Exception as e:
         logger.error(f"get_stats error: {e}")
-        return {"total_scans": 0, "healthy_count": 0, "diseased_count": 0}
+        return {
+            "total_scans": 0,
+            "healthy_count": 0,
+            "diseased_count": 0,
+            "non_crop_count": 0,
+            "healthy_pct": 0,
+            "diseased_pct": 0,
+            "non_crop_pct": 0,
+            "top_diseases": [],
+        }
 
 @app.get("/profile/{user_id}")
 async def get_profile(user_id: str):
